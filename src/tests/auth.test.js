@@ -59,7 +59,12 @@ describe('useAuth', () => {
     const { signUp } = useAuth()
     const result = await signUp('a@b.com', 'pass')
 
-    expect(mockSignUp).toHaveBeenCalledWith({ email: 'a@b.com', password: 'pass' })
+    // The confirmation link must return to the app, not the landing page.
+    expect(mockSignUp).toHaveBeenCalledWith({
+      email: 'a@b.com',
+      password: 'pass',
+      options: { emailRedirectTo: expect.stringMatching(/\/app$/) },
+    })
   })
 
   it('signUp throws on error', async () => {

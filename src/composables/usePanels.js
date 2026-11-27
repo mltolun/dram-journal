@@ -5,3 +5,5 @@ import { ref } from 'vue'
 export const statsOpen   = ref(false)
 export const subsOpen    = ref(false)
 export const featureOpen = ref(false)
+export const inboxOpen      = ref(false)
+export const emailPrefsOpen = ref(false)

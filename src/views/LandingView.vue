@@ -22,6 +22,7 @@
       </div>
     </nav>
 
+    <main>
     <!-- ── HERO ── -->
     <section class="l-hero">
       <div class="l-hero-glow"></div>
@@ -237,6 +238,8 @@
       </button>
     </section>
 
+    </main>
+
     <!-- ── FOOTER ── -->
     <footer class="l-footer">
       <div class="l-footer-brand">The <span>Dram</span> Journal</div>
@@ -374,7 +377,7 @@ onBeforeUnmount(() => {
   font-weight: 600;
   letter-spacing: 0.14em;
   text-transform: uppercase;
-  color: #B06A0A;
+  color: #9C5D05;
   margin-bottom: 10px;
   font-family: 'JetBrains Mono', monospace;
 }
@@ -390,7 +393,7 @@ onBeforeUnmount(() => {
 
 /* ── Buttons — exact app style ── */
 .l-btn-primary {
-  background: #B06A0A;
+  background: #9C5D05;
   color: #fff;
   border: none;
   border-radius: 8px;
@@ -404,7 +407,7 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 6px;
 }
-.l-btn-primary:hover { background: #C87E20; transform: translateY(-1px); }
+.l-btn-primary:hover { background: #8A5204; transform: translateY(-1px); }
 .l-btn-primary:active { transform: scale(0.97); }
 .l-btn-primary.l-btn-lg  { padding: 11px 26px; font-size: 0.9rem; border-radius: 9px; }
 .l-btn-primary.l-btn-xl  { padding: 14px 36px; font-size: 1rem;  border-radius: 10px; }
@@ -434,7 +437,7 @@ onBeforeUnmount(() => {
   cursor: pointer;
   transition: border-color 0.18s, color 0.18s;
 }
-.l-btn-outline:hover { border-color: #B06A0A; color: #B06A0A; }
+.l-btn-outline:hover { border-color: #9C5D05; color: #9C5D05; }
 
 /* ── NAV ── */
 .l-nav {
@@ -486,7 +489,7 @@ onBeforeUnmount(() => {
   font-weight: 600;
   letter-spacing: 0.14em;
   text-transform: uppercase;
-  color: #B06A0A;
+  color: #9C5D05;
   margin-bottom: 16px;
   font-family: 'JetBrains Mono', monospace;
 }
@@ -572,7 +575,7 @@ onBeforeUnmount(() => {
   font-weight: 600;
   letter-spacing: 0.1em;
   text-transform: uppercase;
-  color: #B06A0A;
+  color: #9C5D05;
   font-family: 'JetBrains Mono', monospace;
 }
 .l-mock-note-val {
@@ -600,7 +603,7 @@ onBeforeUnmount(() => {
 }
 .l-mock-bar-fill {
   height: 100%;
-  background: #B06A0A;
+  background: #9C5D05;
   border-radius: 2px;
   animation: lFillBar 0.55s calc(0.55s + var(--delay, 0s)) ease both;
   transform-origin: left;
@@ -636,7 +639,7 @@ onBeforeUnmount(() => {
   font-weight: 600;
   letter-spacing: 0.1em;
   text-transform: uppercase;
-  color: #B06A0A;
+  color: #9C5D05;
   font-family: 'JetBrains Mono', monospace;
 }
 .l-mock-float-sub {
@@ -677,7 +680,7 @@ onBeforeUnmount(() => {
 }
 
 .l-feat-icon {
-  color: #B06A0A;
+  color: #9C5D05;
   margin-bottom: 12px;
   display: flex;
 }
@@ -703,7 +706,7 @@ onBeforeUnmount(() => {
   padding: 2px 8px;
   border-radius: 20px;
   background: rgba(176,106,10,0.08);
-  color: #B06A0A;
+  color: #9C5D05;
   border: 0.5px solid rgba(176,106,10,0.18);
   font-family: 'JetBrains Mono', monospace;
 }
@@ -772,14 +775,14 @@ onBeforeUnmount(() => {
 }
 .l-attr-fill {
   height: 100%;
-  background: #B06A0A;
+  background: #9C5D05;
   border-radius: 2px;
   animation: lFillBar 0.6s var(--delay, 0s) ease both;
   transform-origin: left;
 }
 .l-attr-val {
   font-size: 0.62rem;
-  color: #B06A0A;
+  color: #9C5D05;
   width: 20px;
   text-align: right;
   font-family: 'JetBrains Mono', monospace;
@@ -796,7 +799,7 @@ onBeforeUnmount(() => {
   font-weight: 600;
   letter-spacing: 0.1em;
   text-transform: uppercase;
-  color: #B06A0A;
+  color: #9C5D05;
   font-family: 'JetBrains Mono', monospace;
 }
 .l-pnote-val {
@@ -889,7 +892,7 @@ onBeforeUnmount(() => {
 .l-cmp-hbar-fill {
   height: 100%;
   border-radius: 2px;
-  background: #B06A0A;
+  background: #9C5D05;
   transform-origin: left;
   animation: lBarReveal 0.45s calc(0.3s + var(--delay, 0s)) ease both;
 }
@@ -931,7 +934,7 @@ onBeforeUnmount(() => {
   color: #444444;
   display: flex; align-items: center; gap: 8px;
 }
-.l-check { color: #B06A0A; flex-shrink: 0; }
+.l-check { color: #9C5D05; flex-shrink: 0; }
 
 .l-social-mock { display: flex; flex-direction: column; gap: 12px; }
 
@@ -952,7 +955,7 @@ onBeforeUnmount(() => {
   letter-spacing: 0.08em;
   text-transform: uppercase;
   background: rgba(176,106,10,0.1);
-  color: #B06A0A;
+  color: #9C5D05;
   padding: 2px 7px;
   border-radius: 20px;
   display: flex; align-items: center; gap: 3px;
@@ -965,7 +968,7 @@ onBeforeUnmount(() => {
 }
 .l-msg-from {
   font-size: 0.65rem;
-  color: #B06A0A;
+  color: #9C5D05;
   font-family: 'JetBrains Mono', monospace;
   margin-bottom: 8px;
 }
@@ -999,7 +1002,7 @@ onBeforeUnmount(() => {
   display: flex; align-items: center; gap: 14px;
   box-shadow: 0 1px 6px rgba(0,0,0,0.05);
 }
-.l-scan-icon { color: #B06A0A; display: flex; align-items: center; flex-shrink: 0; }
+.l-scan-icon { color: #9C5D05; display: flex; align-items: center; flex-shrink: 0; }
 .l-scan-title {
   font-size: 0.88rem;
   font-weight: 600;
@@ -1053,7 +1056,7 @@ onBeforeUnmount(() => {
   box-shadow: 0 3px 12px rgba(0,0,0,0.07);
 }
 .l-bdg-icon-wrap {
-  color: #B06A0A;
+  color: #9C5D05;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1116,7 +1119,7 @@ onBeforeUnmount(() => {
   letter-spacing: -0.02em;
   color: #6E5F52;
 }
-.l-footer-brand span { color: #C87E20; }
+.l-footer-brand span { color: #9C5D05; }
 .l-footer-copy {
   font-size: 0.68rem;
   color: rgba(0,0,0,0.55);
@@ -1224,7 +1227,11 @@ onBeforeUnmount(() => {
 .l-nav-user-icon { display: none; padding: 6px; }
 
 @media (max-width: 600px) {
-  .l-nav-auth-btn { display: none; }
-  .l-nav-user-icon { display: inline-flex; align-items: center; justify-content: center; }
+  /* Phones: keep the sign-up button, fold "Sign in" into the icon. */
+  .l-btn-ghost.l-nav-auth-btn { display: none; }
+  .l-btn-primary.l-nav-auth-btn { padding: 0 14px; min-height: 40px; white-space: nowrap; }
+  .l-nav-user-icon { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; }
+  .l-lang-btn { min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; }
+  .l-nav-brand { font-size: 1rem; white-space: nowrap; }
 }
 </style>

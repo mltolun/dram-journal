@@ -268,7 +268,7 @@ export default {
   addedToWishlist: (name) => `✦ ${name} added to your Wishlist!`,
   addedAllToWishlist: (n) => `✦ ${n} bottles added to your Wishlist!`,
   addAllTo: (n) => `Add all ${n} to my Wishlist`,
-  importFailed: '⚠ Import failed: ',
+  importFailed: '⚠ Import failed. Please try again.',
 
   // AppView / misc toasts
   deleted: 'Deleted',
@@ -642,6 +642,55 @@ export default {
   confirmUnfollow: 'Stop following this person?',
   confirmRemoveFollower: 'Remove this follower? They will no longer see your activity.',
 
+  // Sign-up
+  passwordHint: (n) => `At least ${n} characters`,
+  showPassword: 'Show password',
+  hidePassword: 'Hide password',
+  accountCreatedFor: (email) => `Almost there — we sent a confirmation link to ${email}. Open it to start your journal.`,
+  resendConfirmation: 'Didn\'t get it? Resend the email',
+  confirmationResent: 'Sent — check your inbox and spam folder',
+
+  // Shared pages (logged-out visitors)
+  shareJoinTitle: 'Keep your own whisky journal',
+  shareJoinText: 'This dram was logged in The Dram Journal — a free logbook for the whiskies you taste. Rate them, keep notes and a wishlist, and share the good ones.',
+  wishlistJoinText: 'This wishlist was made in The Dram Journal — a free logbook for the whiskies you taste and the ones you want to try next.',
+  shareJoinCta: 'Start your own journal',
+  shareJoinNote: 'Free · takes a minute',
+
+  // Scan
+  preparingPhoto: 'Preparing photo…',
+  scanErrNetwork: 'Could not reach the scanner. Check your connection and try again.',
+  replacePhoto: 'Replace',
+
+  // Catalogue search
+  csInJournal: 'In your journal — tap to log another dram',
+  csInWishlist: 'On your wishlist — tap to open',
+
+  // First-run / empty states
+  emptyJournalTitle: 'Log your first dram',
+  emptyJournalText: 'Find the bottle in the catalogue or scan its label — the details fill in for you.',
+  emptyWishlistTitle: 'Nothing on your wishlist yet',
+  emptyWishlistText: 'Save the bottles you want to try next.',
+  emptySearchCta: 'Search for a whisky',
+  emptyScanCta: 'Scan a bottle',
+  noSearchMatches: 'Nothing matches your search or filters.',
+
+  // Progress strip
+  streakWeeks: (n) => `${n}-week streak`,
+  nextBadgeLabel: 'Next:',
+
+  // E-mail preferences
+  emailPrefsTitle: 'Email preferences',
+  emailPrefsIntro: (email) => `Choose which emails we send to ${email}.`,
+  emailPrefs: {
+    weekly:    { name: 'Weekly update', desc: 'Monday recommendations and what your friends have been tasting.' },
+    reminders: { name: 'Reminders', desc: 'Nudges when you haven\'t logged for a while, or are close to a badge.' },
+    activity:  { name: 'Activity', desc: 'Follow requests, drams shared with you, badges and replies to your feature requests.' },
+  },
+  emailPrefsAllOff: 'Turn all of them off',
+  emailPrefsNote: 'Account emails such as password resets are always sent.',
+  emailPrefsSaved: '✓ Email preferences saved',
+
   // Landing page
   landing: {
     nav: { signIn: 'Sign in', startFree: 'Start free', langLabel: 'Español' },
@@ -661,7 +710,7 @@ export default {
       eyebrow: "What's inside",
       title: 'Everything a whisky lover needs',
       items: [
-        { title: 'Tasting Journal',      desc: 'Log every bottle with nose, palate, finish, personal notes, photos and a star rating. Your collection, beautifully organised.',          tags: ['Unlimited entries', 'Photo uploads', 'Star ratings'] },
+        { title: 'Tasting Journal',      desc: 'Log every bottle with nose, palate, personal notes, photos and a star rating. Your collection, beautifully organised.',          tags: ['Unlimited entries', 'Photo uploads', 'Star ratings'] },
         { title: 'Wishlist',             desc: 'Track bottles you want to try next. Add notes and reasons, then share your wishlist publicly with a single link.',                       tags: ['Public link', 'Import from friends'] },
         { title: 'Bottle Scanner',       desc: 'Point your camera at any bottle and AI identifies the whisky, auto-filling distillery, age, style and flavour profile from the catalogue.', tags: ['AI-powered', 'Catalogue of thousands'] },
         { title: 'Side-by-side Compare', desc: 'Select up to 3 bottles and compare every tasting dimension in a clear visual breakdown. Discover patterns in what you love.',            tags: ['Up to 3 at once', 'Visual charts'] },

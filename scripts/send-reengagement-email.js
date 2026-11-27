@@ -16,10 +16,10 @@
 
 import { emailIcon, emailIconImg } from './email-icons.js'
 import { escapeHtml } from './lib/html.js'
+import { APP_URL, appLink, EMAIL_PREFS_URL } from './lib/email-prefs.js'
 
 const RESEND_API_KEY = process.env.RESEND_API_KEY
 const EMAIL_FROM     = process.env.EMAIL_FROM || 'The Dram Journal <hello@dramjournal.online>'
-const APP_URL        = 'https://dramjournal.online'
 
 // ── Colour palette (matches process-notifications.js) ────────────────────────
 
@@ -33,7 +33,7 @@ const CREAM       = '#111111'
 
 const STRINGS = {
   en: {
-    footerManage: 'Manage notification preferences in your journal settings',
+    footerManage: 'Manage email preferences',
     // Streak warning
     streakTag:        '✦ Streak at risk',
     streakUrgency0:   'Tonight is the last chance to keep it going.',
@@ -99,7 +99,7 @@ const STRINGS = {
     txtLogJournal: 'Log a dram',
   },
   es: {
-    footerManage: 'Gestiona tus preferencias de notificación en la configuración',
+    footerManage: 'Gestionar preferencias de correo',
     // Streak warning
     streakTag:        '✦ Racha en riesgo',
     streakUrgency0:   'Esta noche es tu última oportunidad.',
@@ -205,7 +205,7 @@ function shell(body) {
             <td style="padding:16px 32px;border-top:1px solid rgba(200,130,42,0.15);background:#FAFAFA;">
               <div style="font-family:'JetBrains Mono',monospace;font-size:9px;letter-spacing:0.06em;
                           color:#999999;text-align:center;">
-                ${_s.footerManage} ·
+                <a href="${EMAIL_PREFS_URL}" style="color:#666666;text-decoration:underline;">${_s.footerManage}</a> ·
                 <a href="${APP_URL}" style="color:${AMBER_LIGHT};text-decoration:none;">dramjournal.online</a>
               </div>
             </td>
@@ -277,7 +277,7 @@ function streakWarningHtml({ streak, daysLeft, badge }) {
     </tr>
     <tr>
       <td align="center" style="padding:20px 32px 20px;">
-        <a href="${APP_URL}"
+        <a href="${appLink('add')}"
            style="display:inline-block;background:${AMBER};color:${PEAT};
                   font-family:'JetBrains Mono',monospace;font-size:11px;letter-spacing:0.15em;
                   text-transform:uppercase;text-decoration:none;padding:11px 26px;
@@ -308,7 +308,7 @@ function streakWarningText({ streak, daysLeft, badge }) {
 ${_s.streakHeadline(streak, dayLabel)}. ${_s.streakBody}
 ${urgency}${badgeLine}
 
-${_s.txtLogJournal}: ${APP_URL}
+${_s.txtLogJournal}: ${appLink('add')}
 
 ${_s.txtSignoff}`
 }
@@ -354,7 +354,7 @@ function badgeProximityHtml({ badge }) {
     </tr>
     <tr>
       <td align="center" style="padding:20px 32px 28px;">
-        <a href="${APP_URL}"
+        <a href="${appLink('stats')}"
            style="display:inline-block;background:${AMBER};color:${PEAT};
                   font-family:'JetBrains Mono',monospace;font-size:11px;letter-spacing:0.15em;
                   text-transform:uppercase;text-decoration:none;padding:11px 26px;
@@ -375,7 +375,7 @@ ${glyph} ${badge.name}
 ${_s.badgeBodyTxt(badge.rem, plural)}
 ${_s.badgeProgress}: ${badge.target - badge.rem} / ${badge.target}
 
-${_s.txtOpenJournal}: ${APP_URL}
+${_s.txtOpenJournal}: ${appLink('stats')}
 
 ${_s.txtSignoff}`
 }
@@ -457,7 +457,7 @@ function lapsedHtml({ friendActivity, stats, daysSince }) {
     </tr>
     <tr>
       <td align="center" style="padding:20px 32px 28px;">
-        <a href="${APP_URL}"
+        <a href="${appLink('feed')}"
            style="display:inline-block;background:${AMBER};color:${PEAT};
                   font-family:'JetBrains Mono',monospace;font-size:11px;letter-spacing:0.15em;
                   text-transform:uppercase;text-decoration:none;padding:11px 26px;
@@ -484,7 +484,7 @@ ${_s.lapsedYourJournal}
   ${stats.countries} ${_s.lapsedCountryLabel(stats.countries)}
 ${friendLines}
 
-${_s.txtOpenJournal}: ${APP_URL}
+${_s.txtOpenJournal}: ${appLink('feed')}
 
 ${_s.txtSignoff}`
 }
@@ -526,7 +526,7 @@ function finalNudgeHtml({ stats }) {
     </tr>
     <tr>
       <td align="center" style="padding:20px 32px 28px;">
-        <a href="${APP_URL}"
+        <a href="${appLink()}"
            style="display:inline-block;background:${AMBER};color:${PEAT};
                   font-family:'JetBrains Mono',monospace;font-size:11px;letter-spacing:0.15em;
                   text-transform:uppercase;text-decoration:none;padding:11px 26px;
@@ -545,7 +545,7 @@ ${_s.finalTxtBody}
   ${stats.total} ${_s.lapsedWhiskyLabel(stats.total)}
   ${stats.countries} ${_s.lapsedCountryLabel(stats.countries)}
 
-${_s.txtOpenJournal}: ${APP_URL}
+${_s.txtOpenJournal}: ${appLink()}
 
 ${_s.txtSignoff}`
 }
@@ -582,7 +582,7 @@ function onboardingHtml() {
     </tr>
     <tr>
       <td align="center" style="padding:20px 32px 28px;">
-        <a href="${APP_URL}"
+        <a href="${appLink('add')}"
            style="display:inline-block;background:${AMBER};color:${PEAT};
                   font-family:'JetBrains Mono',monospace;font-size:11px;letter-spacing:0.15em;
                   text-transform:uppercase;text-decoration:none;padding:11px 26px;
@@ -600,7 +600,7 @@ ${_s.onboardingTxtBody}
 
 ${_s.onboardingTxtBadge}
 
-${_s.txtOpenJournal}: ${APP_URL}
+${_s.txtOpenJournal}: ${appLink('add')}
 
 ${_s.txtSignoff}`
 }

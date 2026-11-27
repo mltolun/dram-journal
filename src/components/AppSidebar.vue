@@ -133,7 +133,7 @@
 </template>
 
 <script setup>
-import { ref, computed, nextTick } from 'vue'
+import { ref, computed, nextTick, defineAsyncComponent } from 'vue'
 import {
   BookOpen as BookOpenIcon,
   Heart as HeartIcon,
@@ -154,9 +154,9 @@ import { useBadges } from '../composables/useBadges.js'
 import { journal } from '../composables/useWhiskies.js'
 import { pendingRequests } from '../composables/useSubscriptions.js'
 import { statsOpen, subsOpen, featureOpen } from '../composables/usePanels.js'
-import StatsPanel from './StatsPanel.vue'
-import SubscriptionsPanel from './SubscriptionsPanel.vue'
-import FeatureRequestPanel from './FeatureRequestPanel.vue'
+const StatsPanel          = defineAsyncComponent(() => import('./StatsPanel.vue'))
+const SubscriptionsPanel  = defineAsyncComponent(() => import('./SubscriptionsPanel.vue'))
+const FeatureRequestPanel = defineAsyncComponent(() => import('./FeatureRequestPanel.vue'))
 
 defineProps({ activeList: String })
 defineEmits(['setList'])

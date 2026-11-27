@@ -14,6 +14,86 @@ const FOCUSABLE = [
 const stack = []
 let listenerAttached = false
 
+// ── Back-button support ──────────────────────────────────────────────────────
+// Each open dialog owns one history entry, so the phone's back button closes
+// the topmost dialog instead of leaving the app. The entries keep the current
+// URL and vue-router's own state; this listener is registered at module load
+// (before the router installs its own) and swallows the pops it handles.
+const hasHistory = typeof window !== 'undefined' && !!window.history?.pushState
+let ownedEntries = 0     // history entries held by dialogs that are still open
+let spareEntries = 0     // entries whose dialog just closed, not yet stepped back
+let selfPops = 0         // history.back() calls of ours still in flight
+let releaseTimer = null
+const waitingForPop = [] // dialogs opened while one of our back() calls is in flight
+
+function pushHistoryFor(entry) {
+  if (!hasHistory || entry.hasHistory) return
+  // One dialog closing as another opens (save → share prompt): hand the entry
+  // over instead of racing a history.back() against a pushState().
+  if (spareEntries > 0) {
+    spareEntries--
+    entry.hasHistory = true
+    ownedEntries++
+    return
+  }
+  if (selfPops > 0) {
+    if (!waitingForPop.includes(entry)) waitingForPop.push(entry)
+    return
+  }
+  try {
+    window.history.pushState({ ...(window.history.state || {}), djDialog: true }, '')
+    entry.hasHistory = true
+    ownedEntries++
+  } catch { /* history unavailable (sandboxed frame) — dialogs still work */ }
+}
+
+function flushSpareEntries() {
+  releaseTimer = null
+  const n = spareEntries
+  spareEntries = 0
+  // Only step back if the current entry is still ours; if the app navigated
+  // elsewhere while the dialog was open, leave that navigation alone.
+  if (n === 0 || !window.history.state?.djDialog) return
+  selfPops++
+  window.history.go(-n)
+}
+
+function releaseHistoryFor(entry) {
+  const i = waitingForPop.indexOf(entry)
+  if (i >= 0) waitingForPop.splice(i, 1)
+  if (!entry.hasHistory) return
+  entry.hasHistory = false
+  ownedEntries = Math.max(0, ownedEntries - 1)
+  spareEntries++
+  if (!releaseTimer) releaseTimer = setTimeout(flushSpareEntries, 0)
+}
+
+function handlePopState(e) {
+  if (selfPops > 0) {
+    selfPops--
+    e.stopImmediatePropagation()
+    if (selfPops === 0) {
+      for (const entry of waitingForPop.splice(0)) if (stack.includes(entry)) pushHistoryFor(entry)
+    }
+    return
+  }
+  if (ownedEntries === 0 && spareEntries === 0) return
+  e.stopImmediatePropagation()
+  // The user pressed back in the instant between a dialog closing and our own
+  // step back: that press has already consumed the spare entry.
+  if (spareEntries > 0) { spareEntries--; return }
+  const top = stack[stack.length - 1]
+  if (!top) { ownedEntries = 0; return }
+  top.hasHistory = false
+  ownedEntries = Math.max(0, ownedEntries - 1)
+  if (top.onClose) top.onClose()
+  // The dialog may stay open (unsaved-changes prompt declined, or only an
+  // inner layer closed). Give it a fresh entry so the next back still works.
+  setTimeout(() => { if (stack.includes(top)) pushHistoryFor(top) }, 80)
+}
+
+if (hasHistory) window.addEventListener('popstate', handlePopState)
+
 function visibleFocusables(root) {
   return [...root.querySelectorAll(FOCUSABLE)].filter(
     (el) => el.offsetWidth > 0 || el.offsetHeight > 0 || el === document.activeElement
@@ -57,8 +137,9 @@ function handleKeydown(e) {
  * while the overlay is toggled, e.g. via v-model). Returns an unregister fn.
  */
 export function pushDialog(getRoot, onClose) {
-  const entry = { getRoot, onClose }
+  const entry = { getRoot, onClose, hasHistory: false }
   stack.push(entry)
+  pushHistoryFor(entry)
   if (!listenerAttached) {
     document.addEventListener('keydown', handleKeydown, true)
     listenerAttached = true
@@ -66,6 +147,7 @@ export function pushDialog(getRoot, onClose) {
   return () => {
     const idx = stack.indexOf(entry)
     if (idx >= 0) stack.splice(idx, 1)
+    releaseHistoryFor(entry)
     if (stack.length === 0 && listenerAttached) {
       document.removeEventListener('keydown', handleKeydown, true)
       listenerAttached = false

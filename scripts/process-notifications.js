@@ -15,12 +15,12 @@
 import { createClient } from '@supabase/supabase-js'
 import { emailIcon, emailIconImg } from './email-icons.js'
 import { escapeHtml } from './lib/html.js'
+import { APP_URL, appLink, EMAIL_PREFS_URL, wantsEmail } from './lib/email-prefs.js'
 
 const SUPABASE_URL         = process.env.SUPABASE_URL
 const SUPABASE_SERVICE_KEY = process.env.SUPABASE_SERVICE_KEY
 const RESEND_API_KEY       = process.env.RESEND_API_KEY
 const EMAIL_FROM           = process.env.EMAIL_FROM || 'The Dram Journal <hello@dramjournal.online>'
-const APP_URL              = 'https://dramjournal.online'
 // Optional: when set, feature-request e-mails are only sent for messages whose
 // sender is one of these admins (defence in depth on top of the DB trigger).
 const ADMIN_EMAILS         = (process.env.ADMIN_EMAILS || '').split(',').map(e => e.trim().toLowerCase()).filter(Boolean)
@@ -45,7 +45,7 @@ const CREAM       = '#111111'
 
 const STRINGS = {
   en: {
-    footerManage: 'Manage followers in your journal settings',
+    footerManage: 'Manage email preferences',
     txtBrand: 'THE DRAM JOURNAL',
     txtSignoff: 'Sláinte',
     // Follow request
@@ -98,7 +98,7 @@ const STRINGS = {
     frTxtCta:        'Open the app',
   },
   es: {
-    footerManage: 'Gestiona tus seguidores en la configuración',
+    footerManage: 'Gestionar preferencias de correo',
     txtBrand: 'THE DRAM JOURNAL',
     txtSignoff: 'Sláinte',
     // Follow request
@@ -193,7 +193,7 @@ function shell(body) {
                        background:#FAFAFA;">
               <div style="font-family:'JetBrains Mono',monospace;font-size:9px;letter-spacing:0.06em;
                           color:#999999;text-align:center;">
-                ${_s.footerManage} ·
+                <a href="${EMAIL_PREFS_URL}" style="color:#666666;text-decoration:underline;">${_s.footerManage}</a> ·
                 <a href="${APP_URL}" style="color:${AMBER_LIGHT};text-decoration:none;">dramjournal.online</a>
               </div>
             </td>
@@ -226,7 +226,7 @@ function followRequestHtml(fromEmail) {
     </tr>
     <tr>
       <td align="center" style="padding:20px 32px 28px;">
-        <a href="${APP_URL}"
+        <a href="${appLink('inbox')}"
            style="display:inline-block;background:${AMBER};color:${PEAT};
                   font-family:'JetBrains Mono',monospace;font-size:11px;letter-spacing:0.15em;
                   text-transform:uppercase;text-decoration:none;padding:11px 26px;
@@ -243,7 +243,7 @@ function followRequestText(fromEmail) {
 
 ${_s.followReqTxtBody(name)}
 
-${_s.followReqTxtCta}: ${APP_URL}
+${_s.followReqTxtCta}: ${appLink('inbox')}
 
 ${_s.txtSignoff}`
 }
@@ -268,7 +268,7 @@ function followAcceptedHtml(fromEmail) {
     </tr>
     <tr>
       <td align="center" style="padding:20px 32px 28px;">
-        <a href="${APP_URL}"
+        <a href="${appLink('feed')}"
            style="display:inline-block;background:${AMBER};color:${PEAT};
                   font-family:'JetBrains Mono',monospace;font-size:11px;letter-spacing:0.15em;
                   text-transform:uppercase;text-decoration:none;padding:11px 26px;
@@ -285,7 +285,7 @@ function followAcceptedText(fromEmail) {
 
 ${_s.followAccTxtBody(name)}
 
-${_s.followAccTxtCta}: ${APP_URL}
+${_s.followAccTxtCta}: ${appLink('feed')}
 
 ${_s.txtSignoff}`
 }
@@ -320,7 +320,7 @@ function directMessageHtml(fromEmail, whiskyName, distillery, message) {
     </tr>
     <tr>
       <td align="center" style="padding:20px 32px 28px;">
-        <a href="${APP_URL}"
+        <a href="${appLink('inbox')}"
            style="display:inline-block;background:${AMBER};color:${PEAT};
                   font-family:'JetBrains Mono',monospace;font-size:11px;letter-spacing:0.15em;
                   text-transform:uppercase;text-decoration:none;padding:11px 26px;
@@ -337,7 +337,7 @@ function directMessageText(fromEmail, whiskyName, distillery, message) {
 
 ${_s.dmTxtIntro(name)}: ${whiskyName}${distillery ? ' (' + distillery + ')' : ''}${message ? '\n\n"' + message + '"' : ''}
 
-${_s.dmTxtCta}: ${APP_URL}
+${_s.dmTxtCta}: ${appLink('inbox')}
 
 ${_s.txtSignoff}`
 }
@@ -365,7 +365,7 @@ function badgeEarnedHtml(badgeIcon, badgeName, badgeDesc) {
     </tr>
     <tr>
       <td align="center" style="padding:20px 32px 28px;">
-        <a href="${APP_URL}"
+        <a href="${appLink('stats')}"
            style="display:inline-block;background:${AMBER};color:${PEAT};
                   font-family:'JetBrains Mono',monospace;font-size:11px;letter-spacing:0.15em;
                   text-transform:uppercase;text-decoration:none;padding:11px 26px;
@@ -384,7 +384,7 @@ ${glyph} ${badgeName}
 
 ${badgeDesc}
 
-${_s.badgeTxtCta}: ${APP_URL}
+${_s.badgeTxtCta}: ${appLink('stats')}
 
 ${_s.txtSignoff}`
 }
@@ -418,7 +418,7 @@ function featureRequestHtml(status, featureTitle, adminNote) {
     </tr>
     <tr>
       <td align="center" style="padding:20px 32px 28px;">
-        <a href="${APP_URL}"
+        <a href="${appLink('inbox')}"
            style="display:inline-block;background:${AMBER};color:${PEAT};
                   font-family:'JetBrains Mono',monospace;font-size:11px;letter-spacing:0.15em;
                   text-transform:uppercase;text-decoration:none;padding:11px 26px;
@@ -437,7 +437,7 @@ ${_s.frTxtFeature}: ${featureTitle}
 
 ${s.body}${adminNote ? `\n\n${_s.frTxtFromTeam}: ${adminNote}` : ''}
 
-${_s.frTxtCta}: ${APP_URL}
+${_s.frTxtCta}: ${appLink('inbox')}
 
 ${_s.txtSignoff}`
 }
@@ -468,11 +468,16 @@ async function main() {
   // ── Build email → locale map from Supabase auth users ────────────────────
 
   const localeByEmail = {}
+  const optedOut = new Set()   // addresses that switched "Activity" e-mails off
   let page = 1
   while (true) {
     const { data: { users }, error } = await sb.auth.admin.listUsers({ page, perPage: 1000 })
     if (error || !users?.length) break
-    for (const u of users) if (u.email) localeByEmail[u.email] = u.user_metadata?.locale || 'en'
+    for (const u of users) {
+      if (!u.email) continue
+      localeByEmail[u.email] = u.user_metadata?.locale || 'en'
+      if (!wantsEmail(u, 'activity')) optedOut.add(u.email)
+    }
     if (users.length < 1000) break
     page++
   }
@@ -498,7 +503,10 @@ async function main() {
   for (const n of notifications) {
     _s = STRINGS[localeByEmail[n.to_email] || 'en'] ?? STRINGS.en
     try {
-      if (n.type === 'follow_request') {
+      if (optedOut.has(n.to_email)) {
+        // Still visible in the app (inbox / badges); just no e-mail.
+        console.log(`   – ${n.type} skipped (activity e-mails off)`)
+      } else if (n.type === 'follow_request') {
         await sendEmail(
           n.to_email,
           _s.followReqSubject,
@@ -589,6 +597,10 @@ async function main() {
         continue
       }
       try {
+        if (optedOut.has(msg.recipient_email)) {
+          await sb.from('direct_messages').update({ whisky_payload: { ...p, email_sent: 'opted_out' } }).eq('id', msg.id)
+          continue
+        }
         await sendEmail(
           msg.recipient_email,
           _s.frSubject(_s.statusLabels[p.status] || p.status),

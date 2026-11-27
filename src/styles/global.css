@@ -383,6 +383,56 @@ input[type=range]::-moz-range-thumb { width:18px; height:18px; border-radius:50%
 .share-fill { height:100%; border-radius:2px; background:var(--amber); }
 .share-val { font-size:0.62rem; color:var(--peat-light); width:18px; text-align:right; flex-shrink:0; font-family:'JetBrains Mono',monospace; }
 .share-actions { padding:0 2.5rem 2.5rem; display:flex; gap:10px; flex-wrap:wrap; }
+/* Sign-up panel shown to logged-out visitors on shared pages */
+.share-join {
+  padding: 24px 20px 28px;
+  border-top: 0.5px solid var(--border);
+  background: rgba(200, 130, 42, 0.05);
+  text-align: center;
+}
+.share-join-title {
+  font-size: 1.15rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: var(--text-primary);
+}
+.share-join-text {
+  font-size: 0.92rem;
+  line-height: 1.55;
+  color: var(--text-secondary);
+  max-width: 34rem;
+  margin: 8px auto 18px;
+}
+.share-join-actions {
+  display: flex;
+  gap: 10px;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+.share-join-primary,
+.share-join-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 46px;
+  padding: 0 22px;
+  border-radius: 10px;
+  font-size: 0.95rem;
+  font-weight: 600;
+  text-decoration: none;
+  transition: background 0.18s, border-color 0.18s, color 0.18s;
+}
+.share-join-primary { background: var(--amber); color: var(--on-amber); }
+.share-join-primary:hover { background: var(--amber-light); }
+.share-join-secondary { border: 0.5px solid var(--border-hi); color: var(--text-primary); }
+.share-join-secondary:hover { border-color: var(--amber); color: var(--amber-light); }
+.share-join-note { font-size: 0.75rem; color: var(--peat-light); margin-top: 12px; }
+@media (max-width: 480px) {
+  .share-join-primary, .share-join-secondary { width: 100%; }
+}
+@media (max-width: 700px) {
+  .share-actions { padding-left:1.2rem; padding-right:1.2rem; }
+}
 .share-error { display:flex; flex-direction:column; align-items:center; justify-content:center; min-height:60vh; gap:1rem; }
 .share-error-icon { font-size:3rem; opacity:0.2; }
 .share-error-txt { font-size:0.7rem; font-weight:500; letter-spacing:0.12em; text-transform:uppercase; color:var(--peat-light); }
@@ -435,4 +485,14 @@ input[type=range]::-moz-range-thumb { width:18px; height:18px; border-radius:50%
 @media(max-width:400px) {
   .btn-label { display:none; }
   .btn-t { padding:6px 8px; }
+}
+/* iOS Safari zooms the page when a focused field is under 16px. */
+@media (pointer: coarse) {
+  input:not([type=range]):not([type=checkbox]):not([type=radio]),
+  select,
+  textarea { font-size: 16px !important; }
+  .btn-auth { min-height: 46px; font-size: 0.95rem; }
+  .auth-tab { min-height: 40px; font-size: 0.85rem; }
+  .forgot-link { padding: 10px 0; font-size: 0.85rem; }
+  .btn-retry { min-height: 40px; }
 }

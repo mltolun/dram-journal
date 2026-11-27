@@ -10,18 +10,32 @@
     <div v-if="success" class="auth-msg auth-success" role="status">{{ success }}</div>
     <div class="form-row">
       <label for="auth-email">{{ t.emailAddress }}</label>
-      <input id="auth-email" type="email" v-model="email" placeholder="you@email.com" autocomplete="email" @keydown.enter="submit">
+      <input id="auth-email" type="email" v-model="email" placeholder="you@email.com" autocomplete="email" inputmode="email" autocapitalize="off" @keydown.enter="submit">
     </div>
     <div class="form-row">
       <label for="auth-password">{{ t.password }}</label>
-      <input id="auth-password" type="password" v-model="password" placeholder="········" :autocomplete="tab === 'login' ? 'current-password' : 'new-password'" @keydown.enter="submit">
-    </div>
-    <div v-if="tab === 'register'" class="form-row">
-      <label for="auth-password2">{{ t.confirmPassword }}</label>
-      <input id="auth-password2" type="password" v-model="password2" placeholder="········" autocomplete="new-password" @keydown.enter="submit">
+      <div class="auth-pw-wrap">
+        <input
+          id="auth-password"
+          :type="showPassword ? 'text' : 'password'"
+          v-model="password"
+          :autocomplete="tab === 'login' ? 'current-password' : 'new-password'"
+          :aria-describedby="tab === 'register' ? 'auth-password-hint' : undefined"
+          @keydown.enter="submit"
+        >
+        <button type="button" class="auth-pw-toggle" :aria-label="showPassword ? t.hidePassword : t.showPassword" :aria-pressed="showPassword" @click="showPassword = !showPassword">
+          <EyeOffIcon v-if="showPassword" :size="16" aria-hidden="true" /><EyeIcon v-else :size="16" aria-hidden="true" />
+        </button>
+      </div>
+      <div v-if="tab === 'register'" id="auth-password-hint" class="auth-hint" :class="{ ok: password.length >= MIN_PASSWORD_LENGTH }">
+        {{ t.passwordHint(MIN_PASSWORD_LENGTH) }}
+      </div>
     </div>
     <button class="btn-auth" :disabled="loading" :aria-busy="loading" @click="submit">
       {{ loading ? (tab === 'login' ? t.signingIn : t.creatingAccount) : (tab === 'login' ? t.signIn : t.createAccount) }}
+    </button>
+    <button v-if="resendEmail" type="button" class="forgot-link auth-resend" :disabled="resending || resent" @click="resend">
+      {{ resent ? t.confirmationResent : (resending ? t.sending : t.resendConfirmation) }}
     </button>
     <button v-if="tab === 'login'" type="button" class="forgot-link" @click="forgot">{{ t.forgotPassword }}</button>
   </div>
@@ -29,21 +43,24 @@
 
 <script setup>
 import { ref } from 'vue'
+import { Eye as EyeIcon, EyeOff as EyeOffIcon } from 'lucide-vue-next'
 import { useAuth } from '../composables/useAuth.js'
-import { useWhiskies } from '../composables/useWhiskies.js'
 import { MIN_PASSWORD_LENGTH } from '../lib/constants.js'
 import { useI18n } from '../composables/useI18n.js'
 
 const props = defineProps({ initialTab: { type: String, default: 'login' } })
 
-const { signIn, signUp, forgotPassword } = useAuth()
-const { loadWhiskies } = useWhiskies()
+const { signIn, signUp, resendConfirmation, forgotPassword } = useAuth()
 const { t } = useI18n()
 
 const tab       = ref(props.initialTab)
 const email     = ref('')
 const password  = ref('')
-const password2 = ref('')
+const showPassword = ref(false)
+// Set once we know a confirmation e-mail is outstanding for this address.
+const resendEmail = ref('')
+const resending   = ref(false)
+const resent      = ref(false)
 const loading   = ref(false)
 const error     = ref('')
 const success   = ref('')
@@ -65,29 +82,46 @@ function friendlyAuthError(e) {
 async function submit() {
   error.value = ''; success.value = ''
   if (!email.value || !password.value) { error.value = t.value.fillAllFields; return }
-  if (tab.value === 'register' && password.value !== password2.value) { error.value = t.value.passwordsNoMatch; return }
   if (tab.value === 'register' && password.value.length < MIN_PASSWORD_LENGTH) { error.value = t.value.passwordTooShort; return }
   loading.value = true
   try {
+    // The journal itself is loaded by AppView once currentUser is set.
     if (tab.value === 'login') {
       await signIn(email.value, password.value)
-      await loadWhiskies()
     } else {
       const data = await signUp(email.value, password.value)
-      if (data.user && data.session) {
-        await loadWhiskies()
-      } else {
+      if (!(data.user && data.session)) {
         // Email confirmation required — guide the user to their inbox, then to login
-        success.value = t.value.accountCreated
+        success.value = t.value.accountCreatedFor(email.value)
+        resendEmail.value = email.value
+        resent.value = false
         password.value = ''
-        password2.value = ''
+        showPassword.value = false
         tab.value = 'login'
       }
     }
   } catch (e) {
+    if (String(e?.message || '').toLowerCase().includes('email not confirmed')) {
+      resendEmail.value = email.value
+      resent.value = false
+    }
     error.value = friendlyAuthError(e)
   } finally {
     loading.value = false
+  }
+}
+
+async function resend() {
+  if (!resendEmail.value || resending.value || resent.value) return
+  resending.value = true
+  error.value = ''
+  try {
+    await resendConfirmation(resendEmail.value)
+    resent.value = true
+  } catch (e) {
+    error.value = friendlyAuthError(e)
+  } finally {
+    resending.value = false
   }
 }
 
@@ -102,3 +136,20 @@ async function forgot() {
   }
 }
 </script>
+
+<style scoped>
+.auth-pw-wrap { position: relative; }
+.auth-pw-wrap input { padding-right: 44px; }
+.auth-pw-toggle {
+  position: absolute; top: 0; right: 0; bottom: 0;
+  width: 44px;
+  display: flex; align-items: center; justify-content: center;
+  background: none; border: none; cursor: pointer;
+  color: var(--peat-light);
+}
+.auth-pw-toggle:hover { color: var(--text-primary); }
+.auth-hint { font-size: 0.72rem; color: var(--peat-light); margin-top: 6px; }
+.auth-hint.ok { color: var(--success-soft); }
+.auth-resend { color: var(--amber-light); font-weight: 500; }
+.auth-resend:disabled { cursor: default; opacity: 0.7; }
+</style>

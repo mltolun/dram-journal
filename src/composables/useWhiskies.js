@@ -6,6 +6,11 @@ import { useSubscriptions } from './useSubscriptions.js'
 export const whiskies   = ref([])
 export const dramLogs   = ref([])
 export const syncStatus = ref('ok') // 'loading' | 'saving' | 'ok' | 'error'
+// True only when the collection itself failed to load; a failed save must not
+// replace the journal with the "could not load" banner.
+export const loadError  = ref(false)
+
+let loadInFlight = null
 
 export const journal  = computed(() => whiskies.value.filter(w => (w.list || 'journal') === 'journal'))
 export const wishlist = computed(() => whiskies.value.filter(w => w.list === 'wishlist'))
@@ -22,6 +27,13 @@ export function localNoonISO(dateStr) {
   const d = new Date(`${dateStr}T12:00:00`)
   if (isNaN(d.getTime())) return null
   return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString()
+}
+
+// Today's date as YYYY-MM-DD in the user's own timezone (toISOString() is UTC,
+// which gives the wrong day in the evening west of UTC or after midnight east).
+export function localDateISO(d = new Date()) {
+  const p = n => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
 }
 
 export function daysUntilFlush(w) {
@@ -70,16 +82,26 @@ export function useWhiskies() {
     )
   `
 
-  async function loadWhiskies() {
-    setSync('loading')
-    const { data, error } = await sb
-      .from('whiskies')
-      .select(WHISKY_SELECT)
-      .order('date', { ascending: false, nullsFirst: false })
-      .order('created_at', { ascending: false })
-      .order('id', { ascending: true })
+  // Concurrent callers (mount + auth watcher + sign-in form) share one request.
+  function loadWhiskies() {
+    if (!loadInFlight) loadInFlight = doLoadWhiskies().finally(() => { loadInFlight = null })
+    return loadInFlight
+  }
 
-    if (error) { setSync('error'); console.error('loadWhiskies failed:', error.message); return }
+  async function doLoadWhiskies() {
+    setSync('loading')
+    const [{ data, error }] = await Promise.all([
+      sb
+        .from('whiskies')
+        .select(WHISKY_SELECT)
+        .order('date', { ascending: false, nullsFirst: false })
+        .order('created_at', { ascending: false })
+        .order('id', { ascending: true }),
+      loadDramLogs(),
+    ])
+
+    if (error) { loadError.value = true; setSync('error'); console.error('loadWhiskies failed:', error.message); return }
+    loadError.value = false
 
     const all = (data || []).map(mergeWithCatalogue)
 
@@ -91,10 +113,10 @@ export function useWhiskies() {
 
     whiskies.value = all.filter(w => !(w.list === 'trash' && w.deleted_at && daysUntilFlush(w) === 0))
     setSync('ok')
-    await loadDramLogs()
   }
 
   async function loadDramLogs() {
+    if (!currentUser.value) return
     const { data, error } = await sb
       .from('dram_logs')
       .select('id, user_id, whisky_id, whisky_name, whisky_distillery, tasted_at, rating, notes, created_at')
@@ -153,10 +175,11 @@ export function useWhiskies() {
         whisky_name:       data.name,
         whisky_distillery: data.distillery ?? null,
         tasted_at:         tastedAt,
-        rating:            data.rating ?? null,
-        notes:             data.notes  ?? null,
+        rating:            data.rating || null,   // 0 = unrated; dram_logs only accepts 1–5 or null
+        notes:             data.notes  || null,
       })
       if (dramErr) console.error('initial dram_log insert failed:', dramErr.message)
+      else await loadDramLogs()   // card dram count + timeline update straight away
     }
 
     // Log activity for followers
@@ -267,10 +290,11 @@ export function useWhiskies() {
       whisky_name:       result.name,
       whisky_distillery: result.distillery ?? null,
       tasted_at:         tastedAt,
-      rating:            result.rating ?? null,
-      notes:             result.notes  ?? null,
+      rating:            result.rating || null,
+      notes:             result.notes  || null,
     })
     if (dramErr) console.error('moveToJournal dram_log insert failed:', dramErr.message)
+    else await loadDramLogs()
     // Log both: journal_add (added to journal) and dram_logged (first tasting)
     await logActivity({
       type:       'journal_add',
@@ -346,5 +370,5 @@ export function useWhiskies() {
     return data || []
   }
 
-  return { whiskies, dramLogs, journal, wishlist, trash, syncStatus, loadWhiskies, insertWhisky, updateWhisky, deleteWhisky, moveToTrash, restoreFromTrash, moveToJournal, logDram, getDramLogs, loadDramLogs }
+  return { whiskies, dramLogs, journal, wishlist, trash, syncStatus, loadError, loadWhiskies, insertWhisky, updateWhisky, deleteWhisky, moveToTrash, restoreFromTrash, moveToJournal, logDram, getDramLogs, loadDramLogs }
 }

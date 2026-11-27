@@ -50,6 +50,10 @@
     <div class="recs-footer">{{ t.recsGenerated }} {{ generatedDate }}</div>
 
   </div>
+  <div v-else class="recs-section recs-empty">
+    <div class="recs-title"><SparklesIcon :size="13" style="display:inline;vertical-align:middle;margin-right:5px;" />{{ t.recsTitle }}</div>
+    <div class="recs-empty-text">{{ t.recsEmpty }}</div>
+  </div>
 </template>
 
 <script setup>
@@ -153,6 +157,20 @@ async function addToWishlist(rec, index) {
 </script>
 
 <style scoped>
+.recs-empty-text { font-size: 0.85rem; line-height: 1.5; color: var(--peat-light); }
+.recs-empty { margin-bottom: 1rem; }
+/* Single-column layouts: a swipeable row above the wishlist instead of a tall stack below it. */
+@media (max-width: 1100px) {
+  .recs-section:not(.recs-empty) .recs-grid {
+    flex-direction: row !important;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    -webkit-overflow-scrolling: touch;
+    padding-bottom: 8px;
+  }
+  .rec-card { flex: 0 0 min(250px, 74vw); scroll-snap-align: start; }
+  .recs-footer { margin-bottom: 1rem; }
+}
 .recs-section {
   padding: 0;
 }

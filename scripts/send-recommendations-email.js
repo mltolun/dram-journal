@@ -11,6 +11,7 @@
  */
 
 import { escapeHtml, safeImageUrl, photoHostsFromEnv } from './lib/html.js'
+import { appLink, EMAIL_PREFS_URL } from './lib/email-prefs.js'
 
 const RESEND_API_KEY = process.env.RESEND_API_KEY
 const EMAIL_FROM     = process.env.EMAIL_FROM || 'The Dram Journal <hello@dramjournal.online>'
@@ -38,7 +39,7 @@ const STRINGS = {
     companion:        'Your personal whisky companion',
     weeklyTag:        '✦ Weekly Update',
     weeklyHeadline:   'Your picks &amp; what\'s new with friends',
-    weeklyBody:       'Your AI sommelier has selected five whiskies matched to your palate, plus a roundup of what your friends have been tasting this week.',
+    weeklyBody:       'Your AI sommelier has picked three whiskies for you, plus a roundup of what your friends have been tasting this week.',
     picksTag:         '✦ Your picks this week',
     friendsTag:       '✦ Friends this week',
     friendsHeadline:  'What your friends are tasting',
@@ -46,7 +47,8 @@ const STRINGS = {
     noFriends:        'Your friends had no new activity this week — check back next Monday.',
     openJournalCta:   'Open My Journal →',
     generatedOn:      (dateStr) => `Generated on ${dateStr}`,
-    footerSub:        'Sent every Monday · Manage followers in app settings',
+    footerSub:        'Sent every Monday',
+    footerPrefs:      'Manage email preferences',
     rated:            'Rated',
     addedToJournal:   'Added to journal',
     loggedAnotherDram:'Logged another dram',
@@ -59,7 +61,7 @@ const STRINGS = {
     txtAdded:         'Added to journal',
     txtLoggedDram:    'Logged another dram',
     txtGeneratedOn:   (dateStr) => `Generated on ${dateStr}`,
-    txtOpen:          'Open your journal at https://dramjournal.online',
+    txtOpen:          `Open your journal at ${appLink('wishlist')}\n\nManage email preferences: ${EMAIL_PREFS_URL}`,
     txtSignoff:       'Sláinte',
   },
   es: {
@@ -67,7 +69,7 @@ const STRINGS = {
     companion:        'Tu compañero personal de whisky',
     weeklyTag:        '✦ Actualización Semanal',
     weeklyHeadline:   'Tus selecciones &amp; novedades de amigos',
-    weeklyBody:       'Tu sumiller de IA ha seleccionado cinco whiskies adaptados a tu paladar, más un resumen de lo que tus amigos han estado probando esta semana.',
+    weeklyBody:       'Tu sumiller de IA ha elegido tres whiskies para ti, más un resumen de lo que tus amigos han estado probando esta semana.',
     picksTag:         '✦ Tus selecciones esta semana',
     friendsTag:       '✦ Amigos esta semana',
     friendsHeadline:  'Lo que están probando tus amigos',
@@ -75,7 +77,8 @@ const STRINGS = {
     noFriends:        'Tus amigos no tuvieron actividad nueva esta semana — vuelve el próximo lunes.',
     openJournalCta:   'Abrir Mi Diario →',
     generatedOn:      (dateStr) => `Generado el ${dateStr}`,
-    footerSub:        'Enviado cada lunes · Gestiona seguidores en la configuración',
+    footerSub:        'Enviado cada lunes',
+    footerPrefs:      'Gestionar preferencias de correo',
     rated:            'Valoró',
     addedToJournal:   'Añadió al diario',
     loggedAnotherDram:'Registró otro dram',
@@ -88,7 +91,7 @@ const STRINGS = {
     txtAdded:         'Añadió al diario',
     txtLoggedDram:    'Registró otro dram',
     txtGeneratedOn:   (dateStr) => `Generado el ${dateStr}`,
-    txtOpen:          'Abre tu diario en https://dramjournal.online',
+    txtOpen:          `Abre tu diario en ${appLink('wishlist')}\n\nGestionar preferencias de correo: ${EMAIL_PREFS_URL}`,
     txtSignoff:       'Sláinte',
   },
 }
@@ -515,7 +518,7 @@ function buildEmailHtml(recs, followerActivity, authorEmailMap, generatedAt) {
           <!-- ── CTA ── -->
           <tr>
             <td align="center" style="padding:16px 32px 28px;">
-              <a href="https://dramjournal.online"
+              <a href="${appLink('wishlist')}"
                  style="display:inline-block;background:${AMBER};color:${PEAT};
                         font-family:'JetBrains Mono',monospace;font-size:11px;letter-spacing:0.15em;
                         text-transform:uppercase;text-decoration:none;padding:12px 28px;
@@ -538,7 +541,8 @@ function buildEmailHtml(recs, followerActivity, authorEmailMap, generatedAt) {
                     </div>
                     <div style="font-family:'JetBrains Mono',monospace;font-size:9px;letter-spacing:0.06em;
                                 color:#999999;margin-top:4px;">
-                      ${_s.footerSub}
+                      ${_s.footerSub} ·
+                      <a href="${EMAIL_PREFS_URL}" style="color:#666666;text-decoration:underline;">${_s.footerPrefs}</a>
                     </div>
                   </td>
                   <td align="right">

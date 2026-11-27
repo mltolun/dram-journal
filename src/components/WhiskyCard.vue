@@ -34,7 +34,7 @@
       </div>
       <div class="wcard-distillery">{{ whisky.distillery || '—' }}</div>
       <div class="wcard-name">{{ whisky.name }}</div>
-      <div class="wcard-age">{{ whisky.age ? whisky.age + ' yo' : 'NAS' }}{{ whisky.abv ? ' · ' + whisky.abv + ' abv' : '' }}</div>
+      <div class="wcard-age">{{ ageLabel }}{{ whisky.abv ? ' · ' + whisky.abv + ' abv' : '' }}</div>
       <!-- Flavour bars for journal and wishlist entries -->
       <div v-if="!isTrash" class="wcard-bars">
         <div v-for="a in ATTRS" :key="a" class="bar-row-s">
@@ -83,7 +83,7 @@
 
     <div class="wcard-row-info">
       <span class="wcard-row-name">{{ whisky.name }}</span>
-      <span class="wcard-row-meta">{{ whisky.distillery || '—' }} · {{ whisky.age ? whisky.age + ' yo' : 'NAS' }}{{ whisky.abv ? ' · ' + whisky.abv : '' }}</span>
+      <span class="wcard-row-meta">{{ whisky.distillery || '—' }} · {{ ageLabel }}{{ whisky.abv ? ' · ' + whisky.abv : '' }}</span>
     </div>
 
     <span v-if="whisky.rating" class="wcard-row-rating"><StarIcon :size="10" /> {{ whisky.rating }}</span>
@@ -126,6 +126,12 @@ const isWishlist = computed(() => props.whisky?.list === 'wishlist')
 const isTrash    = computed(() => props.whisky?.list === 'trash')
 const cardImage  = computed(() => props.whisky?.photo_url || placeholderImg)
 const daysLeft   = computed(() => daysUntilFlush(props.whisky))
+// Age is free text ("12", "10 years", "12 Years Old · 46%"): only a bare number gets the "yo" suffix.
+const ageLabel   = computed(() => {
+  const age = String(props.whisky?.age ?? '').trim()
+  if (!age) return 'NAS'
+  return /^\d+$/.test(age) ? `${age} yo` : age
+})
 const dramCount   = computed(() => {
   if (!props.whisky?.id) return 0
   return dramLogs.value.filter(l => l.whisky_id === props.whisky.id).length

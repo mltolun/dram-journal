@@ -1,6 +1,10 @@
 <template>
   <!-- Auth screen -->
-  <div v-if="!currentUser" style="position:fixed;inset:0;z-index:500;background:var(--peat);display:flex;align-items:center;justify-content:center;">
+  <!-- Session still being read from storage: don't flash the sign-in form at signed-in users -->
+  <div v-if="!currentUser && !sessionChecked" class="auth-screen" role="status">
+    <span class="sr-only">{{ t.loading }}</span>
+  </div>
+  <div v-else-if="!currentUser" class="auth-screen">
     <AuthBox :initial-tab="route.query.auth === 'register' ? 'register' : 'login'" />
   </div>
 
@@ -85,22 +89,41 @@
             :class="{ active: viewMode === 'timeline' }"
             @click="viewMode = 'timeline'"
             :aria-pressed="viewMode === 'timeline'"
-            aria-label="Timeline"
+            :aria-label="t.timeline"
           ><CalendarIcon :size="13" aria-hidden="true" /> {{ t.timeline }}</button>
         </div>
+
+        <!-- ── Streak + next badge (phones; desktop shows these in the sidebar) ── -->
+        <ProgressStrip v-if="activeList === 'journal'" />
 
         <!-- ── Wishlist: two-column layout ── -->
         <div v-if="activeList === 'wishlist'" class="wishlist-layout">
           <div class="wishlist-col">
-            <div class="wishlist-section-lbl"><SparklesIcon :size="12" style="display:inline;vertical-align:middle;margin-right:5px;" />{{ t.wishlist }}</div>
+            <div class="wishlist-head">
+              <div class="wishlist-section-lbl"><SparklesIcon :size="12" style="display:inline;vertical-align:middle;margin-right:5px;" />{{ t.wishlist }}</div>
+              <button v-if="wishlist.length > 0" type="button" class="btn-share-wishlist" @click="wishlistShareOpen = true">
+                <Share2Icon :size="14" aria-hidden="true" /> {{ t.shareWishlist }}
+              </button>
+            </div>
             <div class="whisky-grid wishlist-grid">
-              <div class="error-grid" v-if="syncStatus === 'error'" role="alert">
+              <div class="error-grid" v-if="loadError" role="alert">
                 <div class="error-text">{{ t.loadFailed }}</div>
                 <button class="btn-retry" @click="reload">{{ t.tryAgain }}</button>
               </div>
-              <div class="empty-grid" v-else-if="activeItems.length === 0 && syncStatus !== 'loading'">
-                <div class="empty-icon"><SparklesIcon :size="36" /></div>
-                <div class="empty-text">{{ t.emptyWishlist }}</div>
+              <div class="empty-grid empty-start" v-else-if="activeItems.length === 0 && syncStatus !== 'loading'">
+                <div class="empty-start-icon"><SparklesIcon :size="30" aria-hidden="true" /></div>
+                <template v-if="searchQuery.trim()">
+                  <div class="empty-start-text">{{ t.noSearchMatches }}</div>
+                </template>
+                <template v-else>
+                  <div class="empty-start-title">{{ t.emptyWishlistTitle }}</div>
+                  <div class="empty-start-text">{{ t.emptyWishlistText }}</div>
+                  <div class="empty-start-actions">
+                    <button type="button" class="empty-start-btn empty-start-btn--primary" @click="openAddModal">
+                      <SearchIcon :size="16" aria-hidden="true" /> {{ t.emptySearchCta }}
+                    </button>
+                  </div>
+                </template>
               </div>
               <div class="empty-grid" v-else-if="activeItems.length === 0" role="status">
                 <div class="empty-text">{{ t.loading }}</div>
@@ -130,16 +153,31 @@
           class="whisky-grid"
           :class="{ 'list-view': viewMode === 'list' }"
         >
-          <template v-if="syncStatus === 'error'">
+          <template v-if="loadError">
             <div class="error-grid" role="alert">
               <div class="error-text">{{ t.loadFailed }}</div>
               <button class="btn-retry" @click="reload">{{ t.tryAgain }}</button>
             </div>
           </template>
           <template v-else-if="activeItems.length === 0 && syncStatus !== 'loading'">
-            <div class="empty-grid">
-              <div class="empty-icon"><GlassWaterIcon :size="36" /></div>
-              <div class="empty-text">{{ t.emptyJournal }}</div>
+            <div class="empty-grid empty-start">
+              <div class="empty-start-icon"><GlassWaterIcon :size="30" aria-hidden="true" /></div>
+              <template v-if="journal.length > 0">
+                <div class="empty-start-text">{{ t.noSearchMatches }}</div>
+                <button v-if="activeFilterCount > 0 || searchQuery" type="button" class="btn-retry" @click="clearFilters(); searchQuery = ''">{{ t.clearFilters }}</button>
+              </template>
+              <template v-else>
+                <div class="empty-start-title">{{ t.emptyJournalTitle }}</div>
+                <div class="empty-start-text">{{ t.emptyJournalText }}</div>
+                <div class="empty-start-actions">
+                  <button type="button" class="empty-start-btn empty-start-btn--primary" @click="openAddModal">
+                    <SearchIcon :size="16" aria-hidden="true" /> {{ t.emptySearchCta }}
+                  </button>
+                  <button type="button" class="empty-start-btn" @click="scanOpen = true">
+                    <CameraIcon :size="16" aria-hidden="true" /> {{ t.emptyScanCta }}
+                  </button>
+                </div>
+              </template>
             </div>
           </template>
           <template v-else-if="activeItems.length === 0">
@@ -231,6 +269,7 @@
       :quick-log="quickLogMode"
       @saved="onSaved"
       @share="openShareModal"
+      @log-existing="onLogExisting"
       @close="modalOpen = false; scanPrefill = null; quickLogMode = false"
     />
 
@@ -251,16 +290,25 @@
     <ScanModal
       v-if="scanOpen"
       :list="activeList"
+      @saved="onScanSaved"
       @close="scanOpen = false"
     />
+
+    <WishlistShareModal
+      v-if="wishlistShareOpen"
+      :items="wishlist"
+      @close="wishlistShareOpen = false"
+    />
+
+    <EmailPrefsPanel v-if="emailPrefsOpen" @close="emailPrefsOpen = false" />
 
   </div>
 </template>
 
 <script setup>
 import { storage } from '../lib/storage.js'
-import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
-import { useRoute } from 'vue-router'
+import { ref, computed, watch, onMounted, onBeforeUnmount, defineAsyncComponent } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { useAuth, currentUser } from '../composables/useAuth.js'
 import { useWhiskies, journal, wishlist, trash, dramLogs } from '../composables/useWhiskies.js'
 import { myFollowers } from '../composables/useSubscriptions.js'
@@ -270,6 +318,8 @@ import { useToast } from '../composables/useToast.js'
 import { useI18n, detectLocale } from '../composables/useI18n.js'
 import { searchQuery } from '../composables/useSearch.js'
 import { COLOR_HEX } from '../lib/constants.js'
+import { statsOpen, subsOpen, featureOpen, inboxOpen, emailPrefsOpen } from '../composables/usePanels.js'
+import { takePendingImport } from '../lib/pendingImport.js'
 import {
   Plus as PlusIcon,
   Search as SearchIcon,
@@ -282,6 +332,7 @@ import {
   GlassWater as GlassWaterIcon,
   Sparkles as SparklesIcon,
   Trash2 as Trash2Icon,
+  Share2 as Share2Icon,
 } from 'lucide-vue-next'
 
 import AuthBox             from '../components/AuthBox.vue'
@@ -290,20 +341,26 @@ import AppToolbar          from '../components/AppToolbar.vue'
 import AppSidebar          from '../components/AppSidebar.vue'
 import WhiskyCard          from '../components/WhiskyCard.vue'
 import WhiskyModal         from '../components/WhiskyModal.vue'
-import ComparePanel        from '../components/ComparePanel.vue'
-import ShareModal          from '../components/ShareModal.vue'
 import PostSaveSharePrompt from '../components/PostSaveSharePrompt.vue'
-import ScanModal           from '../components/ScanModal.vue'
-import RecommendationsPanel from '../components/RecommendationsPanel.vue'
-import TimelinePanel       from '../components/TimelinePanel.vue'
-import FeedPanel           from '../components/FeedPanel.vue'
+import ProgressStrip       from '../components/ProgressStrip.vue'
+
+// Opened on demand — kept out of the initial /app download.
+const ComparePanel         = defineAsyncComponent(() => import('../components/ComparePanel.vue'))
+const ShareModal           = defineAsyncComponent(() => import('../components/ShareModal.vue'))
+const ScanModal            = defineAsyncComponent(() => import('../components/ScanModal.vue'))
+const RecommendationsPanel = defineAsyncComponent(() => import('../components/RecommendationsPanel.vue'))
+const TimelinePanel        = defineAsyncComponent(() => import('../components/TimelinePanel.vue'))
+const FeedPanel            = defineAsyncComponent(() => import('../components/FeedPanel.vue'))
+const WishlistShareModal   = defineAsyncComponent(() => import('../components/WishlistShareModal.vue'))
+const EmailPrefsPanel      = defineAsyncComponent(() => import('../components/EmailPrefsPanel.vue'))
 
 const { getSession } = useAuth()
-const { loadWhiskies, whiskies, syncStatus, deleteWhisky, moveToJournal, moveToTrash, restoreFromTrash } = useWhiskies()
+const { loadWhiskies, whiskies, syncStatus, loadError, deleteWhisky, moveToJournal, moveToTrash, restoreFromTrash } = useWhiskies()
 const { deletePhoto } = usePhoto()
 const { toast } = useToast()
 const { t } = useI18n()
 const route = useRoute()
+const router = useRouter()
 
 const activeList    = ref('journal')
 const selected      = ref([])
@@ -318,6 +375,8 @@ const scanOpen      = ref(false)
 const scanPrefill   = ref(null)
 const viewMode      = ref('gallery') // 'gallery' | 'list'
 const quickLogMode   = ref(false)
+const wishlistShareOpen = ref(false)
+const sessionChecked = ref(false)
 
 // FAB
 const fabOpen = ref(false)
@@ -484,10 +543,16 @@ const selectedWhiskies = computed(() =>
 )
 
 let badgeWatcherActive = false
+let initInFlight = null
 
-async function initUserData() {
-  await loadWhiskies()
-  await loadEarnedBadges()
+// Mount and the auth watcher can both ask for this; they share one run.
+function initUserData() {
+  if (!initInFlight) initInFlight = doInitUserData().finally(() => { initInFlight = null })
+  return initInFlight
+}
+
+async function doInitUserData() {
+  await Promise.all([loadWhiskies(), loadEarnedBadges()])
   await checkBadges()
 
   if (!badgeWatcherActive) {
@@ -513,13 +578,49 @@ async function initUserData() {
   }
 }
 
+// ── Deep links ───────────────────────────────────────────────────────────────
+// /app?open=inbox|stats|friends|add|scan|wishlist|feed|email-settings — used by
+// e-mail buttons so each one lands on what it talks about. Applied once the
+// user is signed in, then removed from the URL so a reload doesn't repeat it.
+const DEEP_LINKS = {
+  inbox:            () => { inboxOpen.value = true },
+  stats:            () => { statsOpen.value = true },
+  friends:          () => { subsOpen.value = true },
+  feedback:         () => { featureOpen.value = true },
+  'email-settings': () => { emailPrefsOpen.value = true },
+  add:              () => { activeList.value = 'journal'; openAddModal() },
+  scan:             () => { activeList.value = 'journal'; scanOpen.value = true },
+  wishlist:         () => { activeList.value = 'wishlist' },
+  feed:             () => { activeList.value = 'feed' },
+}
+
+function applyDeepLink() {
+  // A share page the visitor wanted to import before signing up / in.
+  const pending = takePendingImport()
+  if (pending) { router.replace(pending); return }
+
+  const open = route.query.open
+  const action = typeof open === 'string' ? DEEP_LINKS[open] : null
+  if (route.query.open !== undefined || route.query.auth !== undefined) {
+    const { open: _open, auth: _auth, ...rest } = route.query
+    router.replace({ path: route.path, query: rest })
+  }
+  if (action) action()
+}
+
 onMounted(async () => {
   // Detect locale from browser/IP for first-time visitors (no-op if already set)
   if (!storage.get('dj_locale')) detectLocale()
 
   if (route.query.list === 'wishlist') activeList.value = 'wishlist'
-  const session = await getSession()
+  let session = null
+  try {
+    session = await getSession()
+  } finally {
+    sessionChecked.value = true
+  }
   if (session) {
+    applyDeepLink()
     await initUserData()
   }
 })
@@ -527,7 +628,8 @@ onMounted(async () => {
 // Handle login that happens after the component is already mounted
 // (onMounted ran while user was on the login screen, so getSession() returned null)
 watch(currentUser, async (newUser, oldUser) => {
-  if (newUser && !oldUser) {
+  if (newUser && !oldUser && sessionChecked.value) {
+    applyDeepLink()
     await initUserData()
   }
 })
@@ -595,7 +697,8 @@ function openShareModal(w, initialTab = 'send') {
 function launchShareFromPrompt() {
   if (!sharePromptWhisky.value) return
   shareModalWhisky.value = sharePromptWhisky.value
-  shareModalInitialTab.value = 'send'
+  // Nobody to send to yet? Go straight to the public link.
+  shareModalInitialTab.value = myFollowers.value.length > 0 ? 'send' : 'link'
   sharePromptWhisky.value = null
 }
 
@@ -663,6 +766,20 @@ async function doMoveToJournal(w) {
   }
 }
 
+// A catalogue result the user already owns: journal → log another dram,
+// wishlist → open the entry (from where it can be moved to the journal).
+function onLogExisting(w) {
+  if ((w.list || 'journal') === 'journal') openLogModal(w)
+  else openViewModal(w)
+}
+
+function onScanSaved(w) {
+  toast(t.value.whiskyAdded(w.name))
+  if ((w.list || activeList.value) === 'journal' && storage.get('dj_no_share_prompt') !== '1') {
+    sharePromptWhisky.value = w
+  }
+}
+
 function onSaved(w) {
   modalOpen.value = false
   quickLogMode.value = false
@@ -674,6 +791,66 @@ function onSaved(w) {
 </script>
 
 <style scoped>
+/* ── Auth screen: scrolls when the keyboard leaves no room ── */
+.auth-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 500;
+  background: var(--peat);
+  display: flex;
+  overflow-y: auto;
+  padding: 16px 0;
+}
+.auth-screen > :deep(.auth-box) { margin: auto; }
+
+/* ── First-run / empty states ── */
+.empty-start { padding: 3rem 1rem; gap: 0.6rem; }
+.empty-start-icon { color: var(--amber); opacity: 0.7; }
+.empty-start-title { font-size: 1.25rem; font-weight: 600; letter-spacing: -0.02em; color: var(--text-primary); text-align: center; }
+.empty-start-text { font-size: 0.95rem; line-height: 1.5; color: var(--text-secondary); text-align: center; max-width: 26rem; }
+.empty-start-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 0.8rem; width: 100%; max-width: 26rem; }
+.empty-start-btn {
+  flex: 1 1 180px;
+  min-height: 48px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 0 18px;
+  border-radius: 10px;
+  border: 0.5px solid var(--border-hi);
+  background: transparent;
+  color: var(--text-primary);
+  font-family: 'Inter', sans-serif;
+  font-size: 0.95rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s;
+}
+.empty-start-btn:hover { border-color: var(--amber); }
+.empty-start-btn--primary { background: var(--amber); border-color: var(--amber); color: var(--on-amber); }
+.empty-start-btn--primary:hover { background: var(--amber-light); }
+
+/* ── Wishlist header ── */
+.wishlist-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+.wishlist-head .wishlist-section-lbl { margin-bottom: 0; }
+.btn-share-wishlist {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 0 14px;
+  border-radius: 8px;
+  border: 0.5px solid var(--border-hi);
+  background: transparent;
+  color: var(--text-primary);
+  font-family: 'Inter', sans-serif;
+  font-size: 0.8rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+.btn-share-wishlist:hover { border-color: var(--amber); color: var(--amber-light); }
+
 /* ── Sticky header+toolbar on mobile ── */
 .sticky-top {
   position: sticky;
@@ -705,6 +882,9 @@ function onSaved(w) {
   transition: all 0.15s;
 }
 .view-toggle-btn:hover { border-color: var(--border-hi); color: var(--text-primary); }
+@media (pointer: coarse) {
+  .view-toggle-btn { min-height: 40px; padding: 0 14px; font-size: 0.8rem; }
+}
 .view-toggle-btn.active {
   background: rgba(200, 130, 42, 0.1);
   border-color: var(--amber);
@@ -885,7 +1065,8 @@ function onSaved(w) {
 /* ── Responsive ── */
 @media (max-width: 1100px) {
   .wishlist-layout { grid-template-columns: 1fr; }
-  .recs-col { position: static; }
+  /* Single column: recommendations lead (as a swipeable row), wishlist follows. */
+  .recs-col { position: static; order: -1; min-width: 0; }
   .wishlist-grid { grid-template-columns: repeat(2, minmax(0, 255px)) !important; }
 }
 @media (max-width: 768px) {

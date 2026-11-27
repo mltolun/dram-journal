@@ -32,7 +32,11 @@ export function useAuth() {
   }
 
   async function signUp(email, password) {
-    const { data, error } = await sb.auth.signUp({ email, password })
+    // Send the confirmation link straight into the app, not the landing page.
+    const { data, error } = await sb.auth.signUp({
+      email, password,
+      options: { emailRedirectTo: appUrl('app') },
+    })
     if (error) throw error
     if (data.user && data.session) {
       currentUser.value = data.user
@@ -44,6 +48,14 @@ export function useAuth() {
       }
     }
     return data
+  }
+
+  async function resendConfirmation(email) {
+    const { error } = await sb.auth.resend({
+      type: 'signup', email,
+      options: { emailRedirectTo: appUrl('app') },
+    })
+    if (error) throw error
   }
 
   async function signOut() {
@@ -74,5 +86,5 @@ export function useAuth() {
     return session
   }
 
-  return { currentUser, signIn, signUp, signOut, forgotPassword, updatePassword, getSession }
+  return { currentUser, signIn, signUp, resendConfirmation, signOut, forgotPassword, updatePassword, getSession }
 }

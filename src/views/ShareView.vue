@@ -4,16 +4,19 @@
     <div class="share-error-txt">{{ t.loading }}</div>
   </div>
 
-  <div v-else-if="loadError || !whisky" class="share-error">
+  <main v-else-if="loadError || !whisky" class="share-error">
     <div class="share-error-icon"><GlassWaterIcon :size="36" /></div>
     <div class="share-error-txt">{{ loadError ? t.shareLoadFailed : t.dramNotFound }}</div>
     <button v-if="loadError" class="btn-retry" @click="load">{{ t.tryAgain }}</button>
     <RouterLink to="/" class="share-back-link">{{ t.backToJournal }}</RouterLink>
-  </div>
+  </main>
 
-  <div v-else>
+  <main v-else>
     <!-- Brand header -->
-    <div class="share-brand-bar">The <span>Dram</span> Journal</div>
+    <div class="share-brand-bar">
+      <RouterLink :to="currentUser ? '/app' : '/'" class="share-brand-link">The <span>Dram</span> Journal</RouterLink>
+      <RouterLink v-if="!currentUser" :to="{ path: '/app', query: { auth: 'register' } }" class="share-brand-cta" @click="rememberShare">{{ t.shareJoinCta }}</RouterLink>
+    </div>
 
     <div class="share-container">
       <!-- Title -->
@@ -23,6 +26,9 @@
           <span class="cm-badge" :style="typeBadgeStyle[whisky.type] || typeBadgeStyle.other">{{ t.types[whisky.type] }}</span>
           <span v-if="whisky.distillery" class="share-distillery">{{ whisky.distillery }}</span>
           <span v-if="whisky.origin" class="share-distillery" style="opacity:0.5">· {{ whisky.origin }}</span>
+          <span v-if="whisky.rating > 0" class="share-rating" role="img" :aria-label="t.ratingXof5(whisky.rating)">
+            <StarIcon v-for="n in 5" :key="n" :size="14" aria-hidden="true" :class="n <= whisky.rating ? 'share-star-on' : 'share-star-off'" />
+          </span>
         </div>
       </div>
 
@@ -64,21 +70,31 @@
       </div>
 
       <!-- Actions -->
-      <div class="share-actions">
-        <button v-if="currentUser" class="btn-t btn-primary" :disabled="importing || alreadyHave" @click="doImport">
+      <div v-if="currentUser" class="share-actions">
+        <button class="btn-t btn-primary" :disabled="importing || alreadyHave" @click="doImport">
           {{ alreadyHave ? t.alreadyInCollection : (importing ? t.importing : t.addToMyWishlist) }}
         </button>
-        <RouterLink v-else to="/" class="btn-t btn-outline" style="text-decoration:none;">{{ t.signInToImport }}</RouterLink>
-        <RouterLink to="/" class="btn-t btn-outline" style="text-decoration:none;">{{ t.backToJournalBtn }}</RouterLink>
+        <RouterLink to="/app" class="btn-t btn-outline" style="text-decoration:none;">{{ t.backToJournalBtn }}</RouterLink>
+      </div>
+
+      <!-- Logged-out visitors: say what this is and offer a way in -->
+      <div v-else class="share-join">
+        <div class="share-join-title">{{ t.shareJoinTitle }}</div>
+        <p class="share-join-text">{{ t.shareJoinText }}</p>
+        <div class="share-join-actions">
+          <RouterLink :to="{ path: '/app', query: { auth: 'register' } }" class="share-join-primary" @click="rememberShare">{{ t.shareJoinCta }}</RouterLink>
+          <RouterLink :to="{ path: '/app', query: { auth: 'login' } }" class="share-join-secondary" @click="rememberShare">{{ t.signInToImport }}</RouterLink>
+        </div>
+        <div class="share-join-note">{{ t.shareJoinNote }}</div>
       </div>
     </div>
-  </div>
+  </main>
 </template>
 
 <script setup>
 import { ref, computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { GlassWater as GlassWaterIcon } from 'lucide-vue-next'
+import { GlassWater as GlassWaterIcon, Star as StarIcon } from 'lucide-vue-next'
 import { sb } from '../lib/supabase.js'
 import { currentUser, useAuth } from '../composables/useAuth.js'
 import { useWhiskies, whiskies } from '../composables/useWhiskies.js'
@@ -87,11 +103,13 @@ import { useI18n } from '../composables/useI18n.js'
 import { ATTRS, TYPE_BADGE_STYLE } from '../lib/constants.js'
 import { pickImportFields, sanitizePhoto } from '../lib/shareImport.js'
 import { useNoindex } from '../composables/useNoindex.js'
+import { setPendingImport } from '../lib/pendingImport.js'
+import { detectLocale } from '../composables/useI18n.js'
 
 const route = useRoute()
 const router = useRouter()
 const { getSession } = useAuth()
-const { insertWhisky } = useWhiskies()
+const { insertWhisky, loadWhiskies } = useWhiskies()
 const { toast } = useToast()
 const { t } = useI18n()
 
@@ -116,9 +134,16 @@ const details = computed(() => [
 ].filter(d => d.val))
 
 onMounted(async () => {
-  await getSession()
+  detectLocale()   // first-time visitors arrive here, not on the landing page
+  const session = await getSession()
+  // The duplicate check needs the visitor's own collection; don't block the page on it.
+  if (session) loadWhiskies().then(checkDuplicate).catch(() => {})
   await load()
 })
+
+function rememberShare() {
+  setPendingImport('share', route.params.id)
+}
 
 async function load() {
   loading.value = true
@@ -155,7 +180,7 @@ async function doImport() {
   try {
     await insertWhisky({ id: Date.now(), ...fields, list: 'wishlist' })
     toast(t.value.addedToWishlist(whisky.value.name))
-    router.push({ path: '/', query: { list: 'wishlist' } })
+    router.push({ path: '/app', query: { list: 'wishlist' } })
   } catch (e) {
     console.error('ShareView import failed:', e)
     toast(t.value.importFailed)
@@ -166,8 +191,32 @@ async function doImport() {
 </script>
 
 <style scoped>
+.share-brand-link { color: inherit; text-decoration: none; white-space: nowrap; }
+.share-brand-link span { color: var(--amber-light); }
+.share-brand-cta {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 0 14px;
+  border-radius: 8px;
+  background: var(--amber);
+  color: var(--on-amber);
+  font-size: 0.82rem;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.share-brand-cta:hover { background: var(--amber-light); }
+@media (max-width: 380px) {
+  .share-brand-cta { font-size: 0.75rem; padding: 0 10px; }
+}
 .share-brand-bar {
-  padding: 14px 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 24px;
   border-bottom: 0.5px solid var(--border);
   font-size: 1rem;
   font-weight: 600;
@@ -306,9 +355,14 @@ async function doImport() {
   .share-title-bar { padding: 16px; }
 }
 
+.share-rating { display: inline-flex; gap: 2px; margin-left: 4px; }
+.share-star-on  { color: var(--amber-light); fill: var(--amber-light); }
+.share-star-off { color: var(--border-hi); }
+
 .share-back-link {
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.6rem;
+  font-size: 0.8rem;
+  padding: 10px;
   color: var(--amber-light);
   margin-top: 0.5rem;
 }

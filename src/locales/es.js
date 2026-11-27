@@ -265,10 +265,10 @@ export default {
   shared: 'compartida',
   addToMyWishlistOne: 'Añadir a la Lista',
   added: '✓ Añadido',
-  addedToWishlist: (name) => `✦ ${name} añadido a tu Lista!`,
-  addedAllToWishlist: (n) => `✦ ${n} botellas añadidas a tu Lista!`,
+  addedToWishlist: (name) => `✦ ¡${name} añadido a tu Lista!`,
+  addedAllToWishlist: (n) => `✦ ¡${n} botellas añadidas a tu Lista!`,
   addAllTo: (n) => `Añadir las ${n} a mi Lista`,
-  importFailed: '⚠ Error al importar: ',
+  importFailed: '⚠ No se pudo importar. Inténtalo de nuevo.',
 
   // AppView / misc toasts
   deleted: 'Eliminado',
@@ -642,6 +642,55 @@ export default {
   confirmUnfollow: '¿Dejar de seguir a esta persona?',
   confirmRemoveFollower: '¿Eliminar a este seguidor? Ya no verá tu actividad.',
 
+  // Sign-up
+  passwordHint: (n) => `Al menos ${n} caracteres`,
+  showPassword: 'Mostrar contraseña',
+  hidePassword: 'Ocultar contraseña',
+  accountCreatedFor: (email) => `Ya casi está — hemos enviado un enlace de confirmación a ${email}. Ábrelo para empezar tu diario.`,
+  resendConfirmation: '¿No te ha llegado? Reenviar el correo',
+  confirmationResent: 'Enviado — revisa tu bandeja de entrada y el spam',
+
+  // Shared pages (logged-out visitors)
+  shareJoinTitle: 'Lleva tu propio diario de whisky',
+  shareJoinText: 'Este dram se registró en The Dram Journal — un diario gratuito para los whiskies que pruebas. Puntúalos, guarda notas y una lista de deseos, y comparte los mejores.',
+  wishlistJoinText: 'Esta lista se creó en The Dram Journal — un diario gratuito para los whiskies que pruebas y los que quieres probar.',
+  shareJoinCta: 'Empieza tu propio diario',
+  shareJoinNote: 'Gratis · solo lleva un minuto',
+
+  // Scan
+  preparingPhoto: 'Preparando la foto…',
+  scanErrNetwork: 'No se pudo conectar con el escáner. Revisa tu conexión e inténtalo de nuevo.',
+  replacePhoto: 'Cambiar',
+
+  // Catalogue search
+  csInJournal: 'En tu diario — toca para registrar otro dram',
+  csInWishlist: 'En tu lista de deseos — toca para abrir',
+
+  // First-run / empty states
+  emptyJournalTitle: 'Registra tu primer dram',
+  emptyJournalText: 'Busca la botella en el catálogo o escanea su etiqueta — los datos se rellenan solos.',
+  emptyWishlistTitle: 'Tu lista de deseos está vacía',
+  emptyWishlistText: 'Guarda las botellas que quieres probar.',
+  emptySearchCta: 'Buscar un whisky',
+  emptyScanCta: 'Escanear una botella',
+  noSearchMatches: 'Nada coincide con tu búsqueda o filtros.',
+
+  // Progress strip
+  streakWeeks: (n) => n === 1 ? 'Racha de 1 semana' : `Racha de ${n} semanas`,
+  nextBadgeLabel: 'Siguiente:',
+
+  // E-mail preferences
+  emailPrefsTitle: 'Preferencias de correo',
+  emailPrefsIntro: (email) => `Elige qué correos enviamos a ${email}.`,
+  emailPrefs: {
+    weekly:    { name: 'Resumen semanal', desc: 'Recomendaciones de los lunes y lo que han probado tus amigos.' },
+    reminders: { name: 'Recordatorios', desc: 'Avisos cuando llevas un tiempo sin registrar o estás cerca de una insignia.' },
+    activity:  { name: 'Actividad', desc: 'Solicitudes de seguimiento, drams compartidos contigo, insignias y respuestas a tus sugerencias.' },
+  },
+  emailPrefsAllOff: 'Desactivar todos',
+  emailPrefsNote: 'Los correos de la cuenta, como el restablecimiento de contraseña, se envían siempre.',
+  emailPrefsSaved: '✓ Preferencias de correo guardadas',
+
   // Landing page
   landing: {
     nav: { signIn: 'Iniciar sesión', startFree: 'Empezar gratis', langLabel: 'English' },
@@ -661,7 +710,7 @@ export default {
       eyebrow: 'Qué incluye',
       title: 'Todo lo que un amante del whisky necesita',
       items: [
-        { title: 'Diario de Catas',      desc: 'Registra cada botella con nariz, paladar, final, notas personales, fotos y puntuación. Tu colección, perfectamente organizada.',            tags: ['Entradas ilimitadas', 'Subida de fotos', 'Puntuaciones'] },
+        { title: 'Diario de Catas',      desc: 'Registra cada botella con nariz, paladar, notas personales, fotos y puntuación. Tu colección, perfectamente organizada.',            tags: ['Entradas ilimitadas', 'Subida de fotos', 'Puntuaciones'] },
         { title: 'Lista de Deseos',      desc: 'Registra botellas que quieres probar. Añade notas y razones, luego comparte tu lista públicamente con un solo enlace.',                     tags: ['Enlace público', 'Importar de amigos'] },
         { title: 'Escáner de Botellas',  desc: 'Apunta tu cámara a cualquier botella y la IA identifica el whisky, rellenando automáticamente destilería, edad, estilo y perfil de sabor.', tags: ['Con IA', 'Catálogo de miles'] },
         { title: 'Comparar en Paralelo', desc: 'Selecciona hasta 3 botellas y compara cada dimensión de cata en un desglose visual claro. Descubre patrones en lo que te gusta.',          tags: ['Hasta 3 a la vez', 'Gráficos visuales'] },
