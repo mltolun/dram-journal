@@ -4,16 +4,16 @@
     <div class="share-error-txt">{{ t.loading }}</div>
   </div>
 
-  <div v-else-if="loadError || !items.length" class="share-error">
+  <main v-else-if="loadError || !items.length" class="share-error">
     <div class="share-error-icon"><SparklesIcon :size="36" /></div>
     <div class="share-error-txt">{{ loadError ? t.shareLoadFailed : t.wishlistNotFound }}</div>
     <button v-if="loadError" class="btn-retry" @click="load">{{ t.tryAgain }}</button>
     <RouterLink to="/" class="share-back-link">{{ t.backToJournal }}</RouterLink>
-  </div>
+  </main>
 
-  <div v-else>
+  <main v-else>
     <div class="share-hero">
-      <div class="share-brand">The <span>Dram</span> Journal</div>
+      <RouterLink :to="currentUser ? '/app' : '/'" class="share-brand" style="display:block;text-decoration:none;">The <span>Dram</span> Journal</RouterLink>
       <div class="share-whisky-name" style="font-size:1.6rem;"><SparklesIcon :size="18" style="display:inline;vertical-align:middle;margin-right:6px;" />{{ t.wishlist }}</div>
       <div class="share-meta" style="margin-top:0.5rem;">
         <span style="font-family:'JetBrains Mono',monospace;font-size:0.75rem;color:var(--peat-light);letter-spacing:0.1em;text-transform:uppercase;">
@@ -23,7 +23,7 @@
       </div>
     </div>
 
-    <div style="padding:1.5rem 2.5rem;">
+    <div class="wl-wrap">
       <div class="wl-grid">
         <div v-for="item in items" :key="item.id" class="wl-card">
           <img v-if="item.photo_url" class="wl-photo" :src="item.photo_url" :alt="item.name" loading="lazy" decoding="async">
@@ -53,23 +53,31 @@
       </div>
     </div>
 
-    <div class="share-actions">
-      <button v-if="currentUser" class="btn-t btn-primary" :disabled="importing" @click="doImportAll">
+    <div v-if="currentUser" class="share-actions">
+      <button class="btn-t btn-primary" :disabled="importing" @click="doImportAll">
         {{ importing ? t.importing : t.addAllTo(items.length) }}
       </button>
-      <template v-else>
-        <button class="btn-t btn-primary" :disabled="guestSavedAll" @click="guestSaveAll">{{ guestSavedAll ? t.guestSaved : t.addAllTo(items.length) }}</button>
-        <RouterLink :to="{ path: '/app', query: { auth: 'register', returnTo: route.fullPath } }" class="btn-t btn-outline" style="text-decoration:none;">{{ t.signInToImport }}</RouterLink>
-      </template>
-      <RouterLink to="/" class="btn-t btn-outline" style="text-decoration:none;">{{ t.backToJournalBtn }}</RouterLink>
+      <RouterLink to="/app" class="btn-t btn-outline" style="text-decoration:none;">{{ t.backToJournalBtn }}</RouterLink>
     </div>
-  </div>
+
+    <div v-else class="share-join">
+      <div class="share-join-title">{{ t.shareJoinTitle }}</div>
+      <p class="share-join-text">{{ t.wishlistJoinText }}</p>
+      <div class="share-join-actions">
+        <RouterLink :to="{ path: '/app', query: { auth: 'register' } }" class="share-join-primary" @click="rememberShare">{{ t.shareJoinCta }}</RouterLink>
+        <button type="button" class="share-join-secondary" :disabled="guestSavedAll" @click="guestSaveAll">{{ guestSavedAll ? t.guestSaved : t.addAllTo(items.length) }}</button>
+        <RouterLink :to="{ path: '/app', query: { auth: 'login' } }" class="share-join-secondary" @click="rememberShare">{{ t.signInToImport }}</RouterLink>
+      </div>
+      <div class="share-join-note">{{ t.shareJoinNote }}</div>
+    </div>
+
+  </main>
 </template>
 
 <script setup>
 import { ref, computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Sparkles as SparklesIcon, GlassWater as GlassWaterIcon } from 'lucide-vue-next'
+import { Sparkles as SparklesIcon } from 'lucide-vue-next'
 import { sb } from '../lib/supabase.js'
 import { currentUser, useAuth } from '../composables/useAuth.js'
 import { useWhiskies } from '../composables/useWhiskies.js'
@@ -79,11 +87,12 @@ import { pickImportFields, sanitizePhoto } from '../lib/shareImport.js'
 import { useNoindex } from '../composables/useNoindex.js'
 import { guestAdd } from '../lib/guestWishlist.js'
 import { track } from '../lib/analytics.js'
-
+import { setPendingImport } from '../lib/pendingImport.js'
+import { detectLocale } from '../composables/useI18n.js'
 const route = useRoute()
 const router = useRouter()
 const { getSession } = useAuth()
-const { insertWhisky } = useWhiskies()
+const { insertWhisky, loadWhiskies } = useWhiskies()
 const { toast } = useToast()
 const { t } = useI18n()
 
@@ -105,9 +114,16 @@ const sharedDate = computed(() => {
 })
 
 onMounted(async () => {
-  await getSession()
+  detectLocale()
+  const session = await getSession()
+  // insertWhisky's duplicate guard compares against the loaded collection.
+  if (session) loadWhiskies().catch(() => {})
   await load()
 })
+
+function rememberShare() {
+  setPendingImport('wishlist', route.params.id)
+}
 
 async function load() {
   loading.value = true
@@ -115,7 +131,7 @@ async function load() {
   try {
     const { data, error } = await sb.rpc('get_shared_wishlist', { p_share_id: String(route.params.id) })
     if (error) throw error
-    if (!data) { loadError.value = true; return }
+    if (!data) { items.value = []; return }
     items.value = Array.isArray(data.items) ? data.items.map(i => sanitizePhoto(i)) : []
     sharedAt.value = data.shared_at ?? null
   } catch (e) {
@@ -179,12 +195,16 @@ async function doImportAll() {
     toast(t.value.addedXofY(added, items.value.length))
   } else {
     toast(t.value.addedAllToWishlist(added))
-    router.push({ path: '/app', query: { tab: 'wishlist' } })
+    router.push({ path: '/app', query: { list: 'wishlist' } })
   }
 }
 </script>
 
 <style scoped>
+.wl-wrap { padding: 1.5rem 2.5rem; }
+@media (max-width: 700px) {
+  .wl-wrap { padding: 1rem 1.2rem; }
+}
 .wl-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));

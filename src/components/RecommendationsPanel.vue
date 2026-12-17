@@ -159,7 +159,20 @@ async function addToWishlist(rec, index) {
 </script>
 
 <style scoped>
-.recs-empty { font-size: 0.82rem; color: var(--text-secondary); border: 0.5px dashed var(--border); border-radius: var(--radius-md, 10px); padding: 16px; line-height: 1.55; }
+ .recs-empty { font-size: 0.85rem; line-height: 1.55; color: var(--text-secondary); border: 0.5px dashed var(--border); border-radius: var(--radius-md, 10px); padding: 16px; margin-bottom: 1rem; }
+.recs-empty-text { font-size: 0.85rem; line-height: 1.5; color: var(--peat-light); }
+/* Single-column layouts: a swipeable row above the wishlist instead of a tall stack below it. */
+@media (max-width: 1100px) {
+  .recs-section:not(.recs-empty) .recs-grid {
+    flex-direction: row !important;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    -webkit-overflow-scrolling: touch;
+    padding-bottom: 8px;
+  }
+  .rec-card { flex: 0 0 min(250px, 74vw); scroll-snap-align: start; }
+  .recs-footer { margin-bottom: 1rem; }
+}
 .recs-section {
   padding: 0;
 }

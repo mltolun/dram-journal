@@ -1,6 +1,6 @@
 import { ref } from 'vue'
 
-export const badgeToastData    = ref(null)   // { icon, name, desc }
+export const badgeToastData    = ref(null)   // { id, icon, name, desc }
 export const badgeToastVisible = ref(false)
 
 // Queue so rapid consecutive unlocks each get shown instead of replacing one another.
@@ -26,8 +26,8 @@ function showNext() {
 }
 
 export function useBadgeToast() {
-  function badgeToast(icon, name, desc) {
-    queue.push({ icon, name, desc })
+  function badgeToast(icon, name, desc, id) {
+    queue.push({ id, icon, name, desc })
     if (!showing) showNext()
   }
   return { badgeToast, badgeToastData, badgeToastVisible }

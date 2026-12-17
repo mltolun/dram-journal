@@ -65,9 +65,6 @@
         <div class="modal-title" v-if="isViewMode">
           <span>{{ editing?.name }}</span>
         </div>
-        <div class="modal-title" v-else-if="!editing && !cataloguePicked && !manualMode">
-          {{ t.addToJournal }}
-        </div>
         <div class="modal-title" v-else-if="!editing">
           {{ list === 'wishlist' ? t.addToWishlist : t.addToJournal }}
         </div>
@@ -347,7 +344,7 @@
 
       <!-- ── CATALOGUE SEARCH STEP (new journal entry only) ── -->
       <template v-else-if="!editing && !cataloguePicked && !manualMode">
-        <CatalogueSearch @pick="onCataloguePick" @manual="onManualMode" />
+        <CatalogueSearch @pick="onCataloguePick" @manual="onManual" @existing="w => emit('log-existing', w)" />
       </template>
 
       <!-- Loading catalogue entry for existing record -->
@@ -366,6 +363,11 @@
         <div v-if="!cataloguePicked" class="form-row">
           <label for="wm-distillery">{{ t.distillery }}</label>
           <input id="wm-distillery" type="text" v-model="form.distillery" :placeholder="t.distilleryPlaceholder" autocomplete="organization">
+        </div>
+
+        <div v-if="!cataloguePicked" class="form-row">
+          <label for="wm-distillery">{{ t.distillery }}</label>
+          <input id="wm-distillery" type="text" v-model="form.distillery" :placeholder="t.distilleryPlaceholder">
         </div>
 
         <div v-if="isJournal && !cataloguePicked" class="form-row">
@@ -538,7 +540,7 @@
 import { storage } from '../lib/storage.js'
 import { ref, reactive, computed, onMounted, watch, nextTick } from 'vue'
 import { X as XIcon, Pencil as PencilIcon, Check as CheckIcon, GlassWater as GlassWaterIcon, ShoppingCart as ShoppingCartIcon, Star as StarIcon, Package as PackageIcon, Share2 as Share2Icon, Plus as PlusIcon, ChevronDown as ChevronDownIcon } from 'lucide-vue-next'
-import { useWhiskies } from '../composables/useWhiskies.js'
+import { useWhiskies, localDateISO } from '../composables/useWhiskies.js'
 import { usePhoto } from '../composables/usePhoto.js'
 import { useToast } from '../composables/useToast.js'
 import { useI18n } from '../composables/useI18n.js'
@@ -559,7 +561,7 @@ const props = defineProps({
   viewMode: { type: Boolean, default: false },
   quickLog: { type: Boolean, default: false },
 })
-const emit  = defineEmits(['saved', 'close', 'share'])
+const emit  = defineEmits(['saved', 'close', 'share', 'log-existing'])
 
 const { insertWhisky, updateWhisky, logDram, getDramLogs } = useWhiskies()
 const { pendingBlob, previewUrl, compressedKb, clearPhoto, loadExisting, uploadPhoto } = usePhoto()
@@ -654,7 +656,7 @@ function switchToEdit() {
 function openDramLog() {
   dramLogOpen.value = true
   if (!dramForm.tasted_at) {
-    dramForm.tasted_at = new Date().toISOString().split('T')[0]
+    dramForm.tasted_at = localDateISO()
   }
 }
 
@@ -691,14 +693,14 @@ const scanSearching   = ref(false)
 
 const form = reactive({
   name: '', distillery: '', origin: '', region: '', type: 'scotch', age: '', abv: '',
-  price: '', date: new Date().toISOString().split('T')[0],
+  price: '', date: localDateISO(),
   nose: '', palate: '', notes: '', rating: 0,
   bottle_count: null, last_finished: null,
   ...Object.fromEntries(ATTRS.map(a => [a, DEFAULTS[a]])),
 })
 
 const dramForm = reactive({
-  tasted_at: new Date().toISOString().split('T')[0],
+  tasted_at: localDateISO(),
   rating: 0,
   notes: '',
 })
@@ -787,13 +789,10 @@ async function saveDram() {
   if (!props.editing?.id) return
   dramSaving.value = true
   try {
-    const today = new Date().toISOString().split('T')[0]
-    const timePart = dramForm.tasted_at === today
-      ? new Date().toISOString().split('T')[1].slice(0, 8)
-      : '12:00:00'
-    const tastedAt = dramForm.tasted_at
-      ? new Date(`${dramForm.tasted_at}T${timePart}`).toISOString()
-      : new Date().toISOString()
+    // Today → the actual moment; a back-dated dram → local noon on that day.
+    const tastedAt = !dramForm.tasted_at || dramForm.tasted_at === localDateISO()
+      ? new Date().toISOString()
+      : new Date(`${dramForm.tasted_at}T12:00:00`).toISOString()
     await logDram({
       whisky: props.editing,
       tastedAt,
@@ -805,7 +804,7 @@ async function saveDram() {
 
     toast(t.value.dramLogged(form.name))
     dramLogOpen.value = false
-    dramForm.tasted_at = new Date().toISOString().split('T')[0]
+    dramForm.tasted_at = localDateISO()
     dramForm.rating = 0
     dramForm.notes = ''
     dramLogs.value = await getDramLogs(props.editing.id)
@@ -837,17 +836,20 @@ function onPhotoRemove() {
   clearPhoto()
 }
 
-function onManualMode() {
-  manualMode.value = true
-  storage.set('dj_add_path', 'manual')
-  track('add_path', { path: 'manual', surface: 'catalogue_step' })
-}
-
 function dismissScanResults() {
   // User confirmed the scanned data is correct — use it as manual entry
   scanMode.value    = false
   scanResults.value = []
   manualMode.value  = true
+}
+
+// "Add manually" keeps what the user already typed in the search box.
+function onManual(typed) {
+  storage.set('dj_add_path', 'manual')
+  track('add_path', { path: 'manual', surface: 'catalogue_step' })
+  if (typed && !form.name) form.name = typed
+  manualMode.value = true
+  initialFormJson = JSON.stringify(form)
 }
 
 function onCataloguePick(entry) {
@@ -869,6 +871,9 @@ function onCataloguePick(entry) {
 
   // Use catalogue photo
   if (entry.photo_url) loadExisting(entry.photo_url)
+
+  // Picking a whisky isn't an edit: only warn about changes made after this.
+  initialFormJson = JSON.stringify(form)
 }
 
 async function save() {
@@ -982,6 +987,11 @@ async function save() {
 .star-btn:hover {
   color: var(--amber);
   transform: scale(1.15);
+}
+@media (pointer: coarse) {
+  .star-btn { min-width: 44px; min-height: 44px; justify-content: center; padding: 0; }
+  .star-btn svg { width: 22px; height: 22px; }
+  .star-clear { min-width: 40px; min-height: 40px; }
 }
 .star-clear {
   background: none;

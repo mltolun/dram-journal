@@ -20,6 +20,7 @@
 
 import { createClient } from '@supabase/supabase-js'
 import { sendWeeklyEmail } from './send-recommendations-email.js'
+import { wantsEmail } from './lib/email-prefs.js'
 
 const SUPABASE_URL         = process.env.SUPABASE_URL
 const SUPABASE_SERVICE_KEY = process.env.SUPABASE_SERVICE_KEY
@@ -265,7 +266,10 @@ async function fetchAllUsers() {
 
 /** ISO week key (e.g. "2026-W31") — used as the weekly email dedupe guard. */
 function isoWeek(date) {
-  const d = new Date(date)
+  // Midnight UTC: a time of day would push the week number up by one in
+  // years where 1 January is not a Thursday (e.g. all of 2027).
+  const src = new Date(date)
+  const d = new Date(Date.UTC(src.getUTCFullYear(), src.getUTCMonth(), src.getUTCDate()))
   const day = d.getUTCDay() || 7
   d.setUTCDate(d.getUTCDate() + 4 - day)
   const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1))
@@ -337,10 +341,12 @@ async function main() {
 
   const emailByUserId  = {}
   const localeByUserId = {}
+  const weeklyOptOut   = new Set()   // users who switched the weekly e-mail off
   for (const u of allUsers) {
     if (u.email) {
       emailByUserId[u.id]  = u.email
       localeByUserId[u.id] = u.user_metadata?.locale || 'en'
+      if (!wantsEmail(u, 'weekly')) weeklyOptOut.add(u.id)
     }
   }
   console.log(`   Fetched emails for ${Object.keys(emailByUserId).length} users`)
@@ -516,10 +522,13 @@ async function main() {
 
       // 7. Fetch follower activity — only needed when we're actually emailing
       // (dry-runs skip it so we don't burn API calls or DB reads).
-      const followerActivity = (SEND_EMAILS && userEmail) ? await fetchFollowerActivity(userId) : []
+      const wantsWeekly = !weeklyOptOut.has(userId)
+      const followerActivity = (SEND_EMAILS && userEmail && wantsWeekly) ? await fetchFollowerActivity(userId) : []
       let emailSent = false
 
-      if (SEND_EMAILS && userEmail) {
+      if (SEND_EMAILS && userEmail && !wantsWeekly) {
+        console.log(`     · weekly e-mail switched off — recommendations saved for the app only`)
+      } else if (SEND_EMAILS && userEmail) {
         // Enrich activity with catalogue photo + flavor data
         if (followerActivity.length > 0) {
           const actNames = [...new Set(followerActivity.map(a => a.whisky_name).filter(Boolean))]

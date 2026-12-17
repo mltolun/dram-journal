@@ -34,7 +34,8 @@
           >
             <span class="avatar-letter" aria-hidden="true">{{ avatarLetter }}</span>
             <span class="avatar-sync-dot" :class="`sync-${syncStatus}`" aria-hidden="true"></span>
-            <span class="sr-only">{{ syncLabel }}</span>
+            <span v-if="totalInboxCount" class="avatar-unread" aria-hidden="true">{{ totalInboxCount > 9 ? '9+' : totalInboxCount }}</span>
+            <span class="sr-only">{{ syncLabel }}<template v-if="totalInboxCount"> · {{ t.unreadCount(totalInboxCount) }}</template></span>
           </button>
 
           <transition name="menu">
@@ -89,6 +90,8 @@
                 <LightbulbIcon :size="14" aria-hidden="true" /> {{ t.featureRequests }}
               </button>
               <div class="avatar-menu-divider"></div>
+              <button class="avatar-menu-item" @click="menuOpen = false; emailPrefsOpen = true" role="menuitem">
+                <MailIcon :size="14" aria-hidden="true" /> {{ t.emailPrefsTitle }}              </button>
               <RouterLink class="avatar-menu-item" to="/help" role="menuitem" @click="menuOpen = false">
                 <LifeBuoyIcon :size="14" aria-hidden="true" /> {{ t.helpSupport }}
               </RouterLink>
@@ -116,7 +119,7 @@
 </template>
 
 <script setup>
-import { computed, ref, onMounted, onBeforeUnmount, nextTick } from 'vue'
+import { computed, ref, onMounted, onBeforeUnmount, nextTick, defineAsyncComponent } from 'vue'
 import { useAuth, currentUser } from '../composables/useAuth.js'
 import { whiskies, syncStatus, useWhiskies } from '../composables/useWhiskies.js'
 import { useTheme } from '../composables/useTheme.js'
@@ -131,10 +134,10 @@ import { useSubscriptions } from '../composables/useSubscriptions.js'
 import { useMessages } from '../composables/useMessages.js'
 import { unreadCount } from '../composables/useMessages.js'
 import { pendingRequests } from '../composables/useSubscriptions.js'
-import InboxPanel from './InboxPanel.vue'
-import AdminFeaturePanel from './AdminFeaturePanel.vue'
+const InboxPanel        = defineAsyncComponent(() => import('./InboxPanel.vue'))
+const AdminFeaturePanel = defineAsyncComponent(() => import('./AdminFeaturePanel.vue'))
 import { useFeatureRequests, featureRequests } from '../composables/useFeatureRequests.js'
-import { featureOpen } from '../composables/usePanels.js'
+import { featureOpen, inboxOpen, emailPrefsOpen } from '../composables/usePanels.js'
 import {
   Inbox as InboxIcon,
   Download as DownloadIcon,
@@ -146,8 +149,7 @@ import {
   Moon as MoonIcon,
   Lightbulb as LightbulbIcon,
   LifeBuoy as LifeBuoyIcon,
-  Trash2 as Trash2Icon,
-} from 'lucide-vue-next'
+  Trash2 as Trash2Icon,  Mail as MailIcon,} from 'lucide-vue-next'
 
 const { signOut } = useAuth()
 const { insertWhisky, deleteWhisky } = useWhiskies()
@@ -163,7 +165,6 @@ const menuOpen   = ref(false)
 const avatarWrap = ref(null)
 const avatarBtn  = ref(null)
 const menuEl     = ref(null)
-const inboxOpen  = ref(false)
 const adminOpen  = ref(false)
 
 const { isAdmin: isAdminFn, loadAdminStatus } = useFeatureRequests()
@@ -378,6 +379,24 @@ async function doSignOut() {
   border: 1.5px solid var(--bg);
   transition: background 0.3s;
   background: var(--success);
+}
+.avatar-unread {
+  position: absolute;
+  top: -5px; right: -6px;
+  min-width: 17px; height: 17px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--amber);
+  color: var(--on-amber);
+  border: 1.5px solid var(--bg);
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.6rem;
+  font-weight: 700;
+  line-height: 14px;
+  text-align: center;
+}
+@media (pointer: coarse) {
+  .user-avatar { width: 40px; height: 40px; }
 }
 .avatar-sync-dot.sync-loading { background: var(--peat-light); }
 .avatar-sync-dot.sync-saving  { background: var(--amber-light); }

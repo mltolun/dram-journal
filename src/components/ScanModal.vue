@@ -43,7 +43,7 @@
       <div v-else-if="step === 'preview'">
         <img :src="previewSrc" class="scan-preview" :alt="t.scanPreviewAlt">
         <div class="scan-actions">
-          <button class="btn-auth" @click="analyse">{{ t.identifyWhisky }}</button>
+          <button class="btn-auth" :disabled="!imageReady" :aria-busy="!imageReady" @click="analyse">{{ imageReady ? t.identifyWhisky : t.preparingPhoto }}</button>
           <button class="btn-cancel" @click="reset">{{ t.retake }}</button>
         </div>
       </div>
@@ -139,8 +139,25 @@
           <div v-else class="scan-cat-none">{{ t.scanNoMatch || 'No catalogue match — will save with scanned data.' }}</div>
         </template>
 
-        <!-- Actions: review/edit in the standard form (keeps the scanned
-             photo + tasting fields), or quick-add with catalogue data. -->
+        <!-- Your own take: rate and jot a note before saving (journal only) -->
+        <div v-if="props.list === 'journal'" class="scan-tasting">
+          <div class="scan-tasting-lbl" id="scan-rating-lbl">{{ t.rating }}</div>
+          <div class="scan-stars" role="group" aria-labelledby="scan-rating-lbl">
+            <button
+              v-for="n in 5" :key="n"
+              type="button"
+              class="scan-star"
+              :class="{ filled: n <= rating }"
+              :aria-label="t.rateN(n)"
+              :aria-pressed="rating === n"
+              @click="rating = rating === n ? 0 : n"
+            ><StarIcon :size="22" aria-hidden="true" /></button>
+          </div>
+          <label class="scan-tasting-lbl" for="scan-notes">{{ t.personalNotes }}</label>
+          <textarea id="scan-notes" v-model="notes" class="scan-notes" rows="2" :placeholder="t.notesPlaceholder"></textarea>
+        </div>
+
+        <!-- Actions -->
         <div class="scan-actions">
           <button class="btn-auth" :disabled="saving" @click="reviewAndEdit">
             {{ t.reviewAndAdd || 'Review & add details' }}
@@ -172,20 +189,21 @@ import { compressImage } from '../utils/compressImage.js'
 import { useI18n } from '../composables/useI18n.js'
 import { useDialog } from '../composables/useDialog.js'
 import { useCatalogue, cleanSearchQuery } from '../composables/useCatalogue.js'
-import { useWhiskies } from '../composables/useWhiskies.js'
+import { useWhiskies, localDateISO } from '../composables/useWhiskies.js'
 import { usePhoto } from '../composables/usePhoto.js'
 import CameraCaptureModal from './CameraCaptureModal.vue'
 import {
   Camera as CameraIcon, GlassWater as GlassWaterIcon,
   Images as ImagesIcon,
   Check as CheckIcon,
+  Star as StarIcon,
   X as XIcon,
   AlertTriangle as AlertTriangleIcon
 } from 'lucide-vue-next'
 import { useToast } from '../composables/useToast.js'
 import { track } from '../lib/analytics.js'
 
-const emit = defineEmits(['close', 'identified'])
+const emit = defineEmits(['close', 'saved'])
 
 const props = defineProps({ list: { type: String, default: 'journal' } })
 
@@ -196,6 +214,10 @@ const { toast } = useToast()
 const catalogue = useCatalogue()
 
 const saving         = ref(false)
+const rating         = ref(0)
+const notes          = ref('')
+const imageReady     = ref(false)   // compressed and ready to send
+let scanAbort = null                // AbortController for the in-flight scan
 const cataloguePicked = ref(null)  // set when user picks from catalogue matches
 
 const rootEl = ref(null)
@@ -276,9 +298,14 @@ function reset() {
   result.value     = {}
   errorMsg.value   = ''
   cataloguePicked.value = null
+  imageReady.value = false
+  rating.value     = 0
+  notes.value      = ''
 }
 
 function cancelScan() {
+  scanAbort?.abort()
+  scanAbort = null
   step.value = 'preview'
 }
 
@@ -291,6 +318,7 @@ function onFileChange(e) {
 }
 
 function loadFile(file) {
+  imageReady.value = false
   imageMime.value = 'image/jpeg' // always JPEG after compression
   const reader = new FileReader()
   reader.onload = (ev) => { previewSrc.value = ev.target.result }
@@ -301,6 +329,7 @@ function loadFile(file) {
   compressImage(file, 1024, 0.82).then(({ blob, dataUrl, kb }) => {
     imageFile.value = new File([blob], 'scan.jpg', { type: 'image/jpeg' })
     imageB64.value  = dataUrl.split(',')[1]
+    imageReady.value = true
     console.debug(`[scan] compressed to ${kb}KB`)
   }).catch((e) => {
     console.error('[scan] image compression failed:', e)
@@ -336,15 +365,18 @@ function openCameraPickerFallback() {
 
 async function edgeCall(body) {
   const { data: { session } } = await sb.auth.getSession()
+  if (!session) throw new Error(t.value.scanErrGeneric)
   const res = await fetch(EDGE_FN_URL, {
     method:  'POST',
+    signal:  scanAbort?.signal,
     headers: {
       'Content-Type':  'application/json',
       'Authorization': `Bearer ${session.access_token}`,
     },
     body: JSON.stringify(body),
   })
-  const data = await res.json()
+  let data
+  try { data = await res.json() } catch { data = {} }
   if (!res.ok) handleApiError(res.status, data)
   return data
 }
@@ -526,10 +558,15 @@ async function analyse() {
   }
 
   step.value = 'loading'
+  const abort = new AbortController()
+  scanAbort = abort
+  // Don't leave the spinner up forever on a dead connection.
+  const timeout = setTimeout(() => abort.abort('timeout'), 45000)
   try {
     const text = ACTIVE_MODEL === 'gemma' ? await callGemma() : await callGeminiFlashLite()
     // Diagnostic: always log raw model output so response format issues are visible in console
     console.debug('[Scan] raw model response', { model: MODEL_LABELS[ACTIVE_MODEL], length: text.length, preview: text.slice(0, 300) })
+    if (abort.signal.aborted) return
     const parsed = parseModelText(text)
 
     const abv = parsed.abv || ''
@@ -565,6 +602,8 @@ async function analyse() {
     }
 
   } catch (e) {
+    // User pressed Cancel: stay on the preview, nothing to report.
+    if (abort.signal.aborted && abort.signal.reason !== 'timeout') return
     // Log full error details to console for debugging
     console.error('[Scan] analyse() failed', {
       model:   MODEL_LABELS[ACTIVE_MODEL],
@@ -579,8 +618,28 @@ async function analyse() {
       t.value.scanErrGeneric,
       t.value.scanErrLabel,
     ]
-    errorMsg.value = knownMsgs.includes(e.message) ? e.message : t.value.scanErrIdentify
+    const offline = typeof navigator !== 'undefined' && navigator.onLine === false
+    const networkFailure = offline || abort.signal.aborted || e instanceof TypeError
+    errorMsg.value = knownMsgs.includes(e.message)
+      ? e.message
+      : (networkFailure ? t.value.scanErrNetwork : t.value.scanErrIdentify)
     step.value = 'error'
+  } finally {
+    clearTimeout(timeout)
+    if (scanAbort === abort) scanAbort = null
+  }
+}
+
+// Keep the user's own bottle photo when the catalogue has none for this whisky.
+async function uploadScanPhoto(id) {
+  if (!imageFile.value) return null
+  try {
+    const { blob } = await compressImage(imageFile.value, 600, 0.78)
+    pendingBlob.value = blob
+    return await uploadPhoto(id)
+  } catch (e) {
+    console.error('[Scan] photo upload failed (saving without photo):', e)
+    return null
   }
 }
 
@@ -597,7 +656,8 @@ function reviewAndEdit() {
     price:      picked?.price_band  || '',
     nose:       picked?.nose        || result.value.nose        || '',
     palate:     picked?.palate      || result.value.palate      || '',
-    notes:      '',
+    notes:      props.list === 'journal' ? notes.value.trim() : '',
+    rating:     props.list === 'journal' ? rating.value : 0,
     list:       props.list,
     ...Object.fromEntries(ATTRS.map(a => [a, picked?.[a] ?? result.value[a] ?? DEFAULTS[a]])),
     __scanFile: imageFile.value || undefined,
@@ -609,16 +669,10 @@ async function save() {
   try {
     const id = Date.now()
     const picked = cataloguePicked.value
-    // Keep the user's scanned photo (previously discarded on quick-add).
-    let scannedPhotoUrl = picked?.photo_url || null
-    if (!picked && imageFile.value) {
-      try {
-        pendingBlob.value = imageFile.value
-        scannedPhotoUrl = await uploadPhoto(id)
-      } catch (e) { console.error('[Scan] photo upload failed:', e) }
-    }
+    const isJournal = props.list === 'journal'
+    const photoUrl = picked?.photo_url || (isJournal ? await uploadScanPhoto(id) : null)
 
-    await insertWhisky({
+    const record = await insertWhisky({
       id,
       name:         picked?.name        || result.value.name        || '',
       distillery:   picked?.distillery  || result.value.distillery  || '',
@@ -627,22 +681,23 @@ async function save() {
       type:         picked?.type        || result.value.type        || 'other',
       age:          picked?.age         || result.value.age         || '',
       price:        picked?.price_band  || '',
-      photo_url:    scannedPhotoUrl,
+      photo_url:    photoUrl,
       catalogue_id: picked?.id          || null,
       nose:         picked?.nose        || result.value.nose        || '',
       palate:       picked?.palate      || result.value.palate      || '',
-      notes:        '',
-      rating:       0,
-      date:         new Date().toISOString().split('T')[0],
+      notes:        isJournal ? notes.value.trim() : '',
+      rating:       isJournal ? rating.value : 0,
+      date:         localDateISO(),
       list:         props.list,
       ...Object.fromEntries(ATTRS.map(a => [a, picked?.[a] ?? result.value[a] ?? DEFAULTS[a]])),
     })
 
     emit('close')
-    toast(t.value.whiskyAdded(picked?.name || result.value.name || ''))
+    emit('saved', record)
   } catch (e) {
     console.error('[Scan] save failed:', e)
-    toast('⚠ ' + t.value.saveFailed)
+    // Duplicate entries come back with a readable message of their own.
+    toast('⚠ ' + (/already in your/.test(e?.message || '') ? e.message : t.value.saveFailed))
   } finally {
     saving.value = false
   }
@@ -650,6 +705,36 @@ async function save() {
 </script>
 
 <style scoped>
+.scan-tasting { padding: 4px 20px 0; }
+.scan-tasting-lbl {
+  display: block;
+  font-size: 0.68rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase;
+  color: var(--peat-light);
+  margin: 10px 0 4px;
+}
+.scan-stars { display: flex; gap: 2px; }
+.scan-star {
+  width: 44px; height: 44px;
+  display: flex; align-items: center; justify-content: center;
+  background: none; border: none; cursor: pointer;
+  color: var(--border-hi);
+  border-radius: 8px;
+}
+.scan-star.filled { color: var(--amber-light); }
+.scan-star.filled svg { fill: currentColor; }
+.scan-notes {
+  width: 100%;
+  background: var(--bg-input);
+  border: 0.5px solid var(--border);
+  border-radius: 8px;
+  color: var(--text-primary);
+  font-family: 'Inter', sans-serif;
+  font-size: 1rem;
+  padding: 8px 11px;
+  outline: none;
+  resize: vertical;
+}
+.scan-notes:focus { border-color: var(--amber); }
 .scan-source-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;

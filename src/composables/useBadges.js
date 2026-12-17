@@ -161,7 +161,7 @@ export async function checkBadges() {
     }
 
     // In-app badge celebration toast
-    badgeToast(def.icon, def.name, def.desc)
+    badgeToast(def.icon, def.name, def.desc, def.id)
 
     // Queue email — picked up by the daily process-notifications cron
     const { error: notifErr } = await sb.from('pending_notifications').insert({

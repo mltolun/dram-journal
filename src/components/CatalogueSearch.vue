@@ -47,7 +47,8 @@
         :key="item.id"
         type="button"
         class="cs-item"
-        @click="$emit('pick', item)"
+        :class="{ 'cs-item--owned': owned[item.id] }"
+        @click="owned[item.id] ? $emit('existing', owned[item.id]) : $emit('pick', item)"
       >
         <div class="cs-thumb">
           <img v-if="item.photo_url" :src="item.photo_url" :alt="item.name" class="cs-img" loading="lazy" decoding="async">
@@ -67,6 +68,9 @@
             <span v-if="item.age && item.abv" class="cs-dot">·</span>
             <span v-if="item.abv">{{ item.abv }}</span>
           </div>
+          <div v-if="owned[item.id]" class="cs-owned">
+            {{ owned[item.id].list === 'wishlist' ? t.csInWishlist : t.csInJournal }}
+          </div>
         </div>
         <span class="cs-arrow" aria-hidden="true">›</span>
       </button>
@@ -79,7 +83,7 @@
           ? (t.scanNotThisOne || 'Not the right one?')
           : (t.catalogueNotFound || 'Not in the list?') }}
       </span>
-      <button class="cs-manual-btn" @click="$emit('manual')">
+      <button class="cs-manual-btn" @click="$emit('manual', query.trim())">
         {{ initialQuery && !userHasTyped
           ? (t.scanAddManually || 'Use scanned data')
           : (t.catalogueAddManually || 'Add manually') }}
@@ -89,7 +93,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import {
   GlassWater as GlassWaterIcon,
   X as XIcon,
@@ -98,14 +102,25 @@ import {
 } from 'lucide-vue-next'
 import { useCatalogue } from '../composables/useCatalogue.js'
 import { useI18n } from '../composables/useI18n.js'
+import { whiskies } from '../composables/useWhiskies.js'
 
 const props = defineProps({
   initialQuery: { type: String, default: '' },
 })
-defineEmits(['pick', 'manual'])
+defineEmits(['pick', 'manual', 'existing'])
 
 const { t } = useI18n()
 const { results, searching, searchError, debouncedSearch, search, clear } = useCatalogue()
+
+// Catalogue entries the user already has, so a repeat pour is offered as
+// "log another dram" instead of failing as a duplicate after the form is filled.
+const owned = computed(() => {
+  const map = {}
+  for (const w of whiskies.value) {
+    if (w.catalogue_id && w.list !== 'trash') map[w.catalogue_id] = w
+  }
+  return map
+})
 
 const query        = ref('')
 const inputEl      = ref(null)
@@ -134,6 +149,12 @@ function onClear() {
 </script>
 
 <style scoped>
+.cs-owned {
+  margin-top: 3px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--amber-light);
+}
 .catalogue-search {
   display: flex;
   flex-direction: column;

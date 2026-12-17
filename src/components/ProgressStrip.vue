@@ -1,0 +1,94 @@
+<template>
+  <!-- Phones only: the sidebar's Quick Stats (which carries this on desktop) is hidden there. -->
+  <button v-if="visible" type="button" class="progress-strip" @click="statsOpen = true" :aria-label="t.statsAndBadges">
+    <span v-if="streak.weeks >= 1" class="ps-streak" :class="{ 'ps-streak--due': !streak.loggedThisWeek }">
+      <FlameIcon :size="14" aria-hidden="true" />
+      <span>{{ t.streakWeeks(streak.weeks) }}</span>
+    </span>
+    <span v-if="nextBadge" class="ps-badge">
+      <span class="ps-badge-top">
+        <span class="ps-badge-name">{{ t.nextBadgeLabel }} {{ t.badges[nextBadge.id]?.name ?? nextBadge.name }}</span>
+        <span class="ps-badge-count">{{ nextBadge.current }}/{{ nextBadge.target }}</span>
+      </span>
+      <span class="ps-track" aria-hidden="true"><span class="ps-fill" :style="{ width: pct + '%' }"></span></span>
+    </span>
+    <span v-else class="ps-badge ps-badge-name">{{ t.allBadgesEarned }}</span>
+    <ChevronRightIcon :size="14" class="ps-chevron" aria-hidden="true" />
+  </button>
+</template>
+
+<script setup>
+import { computed } from 'vue'
+import { Flame as FlameIcon, ChevronRight as ChevronRightIcon } from 'lucide-vue-next'
+import { useI18n } from '../composables/useI18n.js'
+import { useBadges } from '../composables/useBadges.js'
+import { journal, dramLogs } from '../composables/useWhiskies.js'
+import { statsOpen } from '../composables/usePanels.js'
+import { weekStreak } from '../lib/streak.js'
+
+const { t } = useI18n()
+const { badges } = useBadges()
+
+const visible = computed(() => journal.value.length > 0)
+
+const streak = computed(() => weekStreak(dramLogs.value.map(l => l.tasted_at || l.created_at)))
+
+// Same rule as the desktop sidebar: the unearned badge closest to completion.
+const nextBadge = computed(() =>
+  badges.value
+    .filter(b => !b.earned)
+    .sort((a, b) => (b.current / b.target) - (a.current / a.target))[0] ?? null
+)
+const pct = computed(() =>
+  nextBadge.value ? Math.min(100, Math.round((nextBadge.value.current / nextBadge.value.target) * 100)) : 0
+)
+</script>
+
+<style scoped>
+.progress-strip { display: none; }
+
+@media (max-width: 768px) {
+  .progress-strip {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    min-height: 48px;
+    padding: 8px 12px;
+    margin-bottom: 12px;
+    background: var(--bg-card);
+    border: 0.5px solid var(--border);
+    border-radius: 10px;
+    color: var(--text-primary);
+    font-family: 'Inter', sans-serif;
+    text-align: left;
+    cursor: pointer;
+  }
+  .ps-streak {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    flex-shrink: 0;
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--amber-light);
+    padding-right: 12px;
+    border-right: 0.5px solid var(--border);
+  }
+  .ps-streak--due { color: var(--text-secondary); }
+  .ps-badge { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
+  .ps-badge-top { display: flex; justify-content: space-between; gap: 8px; }
+  .ps-badge-name {
+    font-size: 0.8rem;
+    font-weight: 500;
+    color: var(--text-secondary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .ps-badge-count { font-family: 'JetBrains Mono', monospace; font-size: 0.72rem; color: var(--peat-light); flex-shrink: 0; }
+  .ps-track { display: block; height: 4px; border-radius: 2px; background: var(--bg-bar-track); overflow: hidden; }
+  .ps-fill { display: block; height: 100%; border-radius: 2px; background: var(--amber); }
+  .ps-chevron { color: var(--peat-light); flex-shrink: 0; }
+}
+</style>

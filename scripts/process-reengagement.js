@@ -22,6 +22,7 @@
 
 import { createClient } from '@supabase/supabase-js'
 import { sendReengagementEmail } from './send-reengagement-email.js'
+import { wantsEmail } from './lib/email-prefs.js'
 
 const SUPABASE_URL         = process.env.SUPABASE_URL
 const SUPABASE_SERVICE_KEY = process.env.SUPABASE_SERVICE_KEY
@@ -38,7 +39,10 @@ const sb = createClient(SUPABASE_URL, SUPABASE_SERVICE_KEY, {
  * Uses the "nearest Thursday" algorithm so year boundaries are handled correctly.
  */
 function isoWeek(date) {
-  const d = new Date(date)
+  // Midnight UTC: a time of day would push the week number up by one in
+  // years where 1 January is not a Thursday (e.g. all of 2027).
+  const src = new Date(date)
+  const d = new Date(Date.UTC(src.getUTCFullYear(), src.getUTCMonth(), src.getUTCDate()))
   const day = d.getUTCDay() || 7           // 1=Mon … 7=Sun
   d.setUTCDate(d.getUTCDate() + 4 - day)  // shift to Thursday of same ISO week
   const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1))
@@ -225,7 +229,7 @@ async function main() {
   while (true) {
     const { data: { users }, error } = await sb.auth.admin.listUsers({ page, perPage: 1000 })
     if (error || !users?.length) break
-    for (const u of users) if (u.email) emailMap[u.id] = { email: u.email, createdAt: u.created_at, locale: u.user_metadata?.locale || 'en' }
+    for (const u of users) if (u.email) emailMap[u.id] = { email: u.email, createdAt: u.created_at, locale: u.user_metadata?.locale || 'en', reminders: wantsEmail(u, 'reminders') }
     if (users.length < 1000) break
     page++
   }
@@ -239,11 +243,12 @@ async function main() {
     skipped++
   }
 
-  for (const [userId, { email, createdAt, locale }] of Object.entries(emailMap)) {
+  for (const [userId, { email, createdAt, locale, reminders }] of Object.entries(emailMap)) {
     const raw = userRaw[userId]
 
     // ── Users with no journal entries: onboarding nudge ───────────────────
     if (!raw) {
+      if (!reminders) { skip(email, 'reminder e-mails switched off'); continue }
       // Give new users 48h before nudging
       const accountAgeDays = (today - new Date(createdAt)) / 86400000
       if (accountAgeDays < 2) { skip(email, 'too new (< 48h)'); continue }
@@ -325,6 +330,9 @@ async function main() {
 
     // ── Skip active users — no nudge needed ──────────────────────────────
     if (segment === 'active') { skip(email, `active (last entry ${Math.round(daysSince)}d ago)`); continue }
+
+    // ── Opted out of reminders in the app's e-mail preferences ───────────
+    if (!reminders) { skip(email, 'reminder e-mails switched off'); continue }
 
     // ── Sunset policy: stop after 3 ignored emails for churned users ──────
     if (segment === 'churned' && (existingRec.reengagement_emails_sent ?? 0) >= 3) {
