@@ -251,10 +251,10 @@ header { padding:12px 24px; padding-top: max(12px, calc(env(safe-area-inset-top,
 /* Bars */
 .wcard-bars { display:flex; flex-direction:column; gap:4px; }
 .bar-row-s { display:flex; align-items:center; gap:7px; }
-.bar-lbl-s { font-size:0.75rem; color:var(--peat-light); width:54px; text-align:right; flex-shrink:0; font-weight:500; }
-.bar-track-s { flex:1; height:2px; background:var(--bg-bar-track); border-radius:2px; overflow:hidden; }
+.bar-lbl-s { font-size:0.68rem; color:var(--peat-light); width:60px; text-align:right; flex-shrink:0; font-weight:500; }
+.bar-track-s { flex:1; height:3px; background:var(--bg-bar-track); border-radius:2px; overflow:hidden; }
 .bar-fill-s  { height:100%; border-radius:2px; background:var(--amber); transition:width 0.5s cubic-bezier(.23,1,.32,1); }
-.bar-val-s   { font-size:0.75rem; color:var(--peat-light); width:14px; text-align:right; flex-shrink:0; font-family:'JetBrains Mono',monospace; }
+.bar-val-s   { font-size:0.68rem; color:var(--peat-light); width:14px; text-align:right; flex-shrink:0; font-family:'JetBrains Mono',monospace; }
 
 /* Card actions */
 .wcard-actions { display:flex; gap:4px; padding:8px 14px 12px; border-top:0.5px solid var(--border); margin-top:auto; }

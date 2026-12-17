@@ -44,19 +44,19 @@
 
     <div class="wcard-actions">
       <template v-if="isTrash">
-        <button class="wcard-btn restore" @click.stop="$emit('restore')" :aria-label="t.trashRestore" :data-tooltip="t.trashRestore"><RotateCcwIcon :size="11" aria-hidden="true" /> {{ t.trashRestore }}</button>
-        <button class="wcard-btn del" @click.stop="$emit('delete')" :aria-label="t.deletePermanently" :data-tooltip="t.deletePermanently"><Trash2Icon :size="11" aria-hidden="true" /> {{ t.trashDeleteNow }}</button>
+        <button class="wcard-btn restore" @click.stop="$emit('restore')" :aria-label="t.trashRestore" :data-tooltip="t.trashRestore"><RotateCcwIcon :size="14" aria-hidden="true" /> {{ t.trashRestore }}</button>
+        <button class="wcard-btn del" @click.stop="$emit('delete')" :aria-label="t.deletePermanently" :data-tooltip="t.deletePermanently"><Trash2Icon :size="14" aria-hidden="true" /></button>
       </template>
       <template v-else-if="isWishlist">
-        <button class="wcard-btn" @click.stop="$emit('share')" :aria-label="t.share" :data-tooltip="t.share"><Share2Icon :size="11" aria-hidden="true" /> {{ t.share }}</button>
-        <button class="wcard-btn" @click.stop="$emit('move')" :aria-label="t.moveToJournal" :data-tooltip="t.moveToJournal"><ArrowUpIcon :size="11" aria-hidden="true" /> {{ t.moveToJournal }}</button>
-        <button class="wcard-btn del" @click.stop="$emit('delete')" :aria-label="t.deletePermanently" :data-tooltip="t.deletePermanently"><Trash2Icon :size="11" aria-hidden="true" /> {{ t.trashDeleteNow }}</button>
+        <button class="wcard-btn wcard-btn--primary" @click.stop="$emit('move')" :aria-label="t.moveToJournal"><ArrowUpIcon :size="14" aria-hidden="true" /> {{ t.moveToJournal }}</button>
+        <button class="wcard-btn" @click.stop="$emit('share')" :aria-label="t.share" :data-tooltip="t.share"><Share2Icon :size="14" aria-hidden="true" /></button>
+        <button class="wcard-btn del" @click.stop="$emit('delete')" :aria-label="t.deletePermanently" :data-tooltip="t.deletePermanently"><Trash2Icon :size="14" aria-hidden="true" /></button>
       </template>
       <template v-else>
-        <button class="wcard-btn" @click.stop="$emit('dram')" :aria-label="t.logAnotherDramShort" :data-tooltip="t.logAnotherDramShort"><PlusIcon :size="11" aria-hidden="true" /> {{ t.logAnotherDramShort }}</button>
-        <button class="wcard-btn" @click.stop="$emit('share')" :aria-label="t.share" :data-tooltip="t.share"><Share2Icon :size="11" aria-hidden="true" /> {{ t.share }}</button>
-        <button class="wcard-btn" :class="{ 'compare-active': selected }" @click.stop="$emit('toggle')" :aria-label="t.compare" :data-tooltip="t.compare" :aria-pressed="selected"><Columns2Icon :size="11" aria-hidden="true" /> {{ t.compare }}</button>
-        <button class="wcard-btn del" @click.stop="$emit('delete')" :aria-label="t.moveToTrashBtn" :data-tooltip="t.moveToTrashBtn"><Trash2Icon :size="11" aria-hidden="true" /> {{ t.trashSection }}</button>
+        <button class="wcard-btn wcard-btn--primary" @click.stop="$emit('dram')" :aria-label="t.logAnotherDramShort"><PlusIcon :size="14" aria-hidden="true" /> {{ t.cardLogDram }}</button>
+        <button class="wcard-btn" @click.stop="$emit('share')" :aria-label="t.share" :data-tooltip="t.share"><Share2Icon :size="14" aria-hidden="true" /></button>
+        <button class="wcard-btn" :class="{ 'compare-active': selected }" @click.stop="$emit('toggle')" :aria-label="t.compare" :data-tooltip="t.compare" :aria-pressed="selected"><Columns2Icon :size="14" aria-hidden="true" /></button>
+        <button class="wcard-btn del" @click.stop="$emit('delete')" :aria-label="t.moveToTrashBtn" :data-tooltip="t.moveToTrashBtn"><Trash2Icon :size="14" aria-hidden="true" /></button>
       </template>
     </div>
   </div>
@@ -138,7 +138,7 @@ const dramCount   = computed(() => {
 }
 .wcard-rating-pill {
   font-family: 'JetBrains Mono', monospace;
-  font-size:0.75rem;
+  font-size: 0.7rem;
   font-weight: 500;
   color: var(--amber-light);
   display: flex;
@@ -149,7 +149,7 @@ const dramCount   = computed(() => {
 }
 .wcard-dram-pill {
   font-family: 'JetBrains Mono', monospace;
-  font-size:0.75rem;
+  font-size: 0.7rem;
   font-weight: 500;
   color: var(--amber-light);
   display: flex;
@@ -160,7 +160,7 @@ const dramCount   = computed(() => {
 }
 .wcard-trash-pill {
   font-family: 'JetBrains Mono', monospace;
-  font-size:0.75rem;
+  font-size: 0.7rem;
   font-weight: 500;
   color: var(--peat-light);
   opacity: 0.7;
@@ -217,12 +217,30 @@ const dramCount   = computed(() => {
 }
 
 .wcard-name-btn {
-  background: none; border: none; padding: 0; margin: 0; font: inherit; color: inherit;
+  background: none; border: none; padding: 0 24px 0 0; margin: 0;
+  font-family: 'Inter', sans-serif; font-size: 0.98rem; font-weight: 600;
+  line-height: 1.3; letter-spacing: -0.01em; color: var(--text-primary);
   text-align: left; cursor: pointer; max-width: 100%;
 }
+.wcard-name-btn:hover { color: var(--amber-light); }
 .wcard-name-btn:focus-visible { outline: 2px solid var(--amber-light); outline-offset: 2px; }
 .sel-ring { display: flex; align-items: center; justify-content: center; }
 .sel-ring .sel-check { position: static; font-size:12px; font-weight: 800; color: #fff; line-height: 1; }
+
+/* Gallery actions: tall, calm, one labelled primary */
+.wcard-actions .wcard-btn { min-height: 40px; border-radius: 10px; padding: 7px 0; }
+.wcard-actions .wcard-btn svg { width: 15px; height: 15px; }
+.wcard-btn--primary {
+  flex: 1.6 !important; color: var(--amber-light) !important; font-weight: 600;
+  border-color: rgba(200,130,42,0.35) !important; background: rgba(200,130,42,0.08);
+  white-space: nowrap;
+}
+.wcard-btn--primary:hover { border-color: var(--amber) !important; color: var(--amber-light) !important; }
+.wcard-photo {
+  height: 148px; padding: 10px;
+  background: radial-gradient(ellipse at center, rgba(200,130,42,0.10), var(--bg-input) 72%);
+}
+.sel-ring { background: rgba(18,14,8,0.38); backdrop-filter: blur(2px); }
 
 /* Larger touch targets on coarse pointers */
 @media (pointer: coarse) {
@@ -306,8 +324,9 @@ const dramCount   = computed(() => {
 }
 .wcard-row-actions .wcard-btn {
   flex: none;
-  width: 28px;
-  height: 28px;
+  width: 34px;
+  height: 34px;
   padding: 0;
+  border-radius: 9px;
 }
 </style>

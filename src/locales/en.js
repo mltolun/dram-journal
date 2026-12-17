@@ -135,6 +135,7 @@ export default {
   pickMoreToCompare: (n) => n === 1 ? 'Pick 1 more to compare' : `Pick ${n} more to compare`,
   yourValue: 'yours',
   viewDram: 'View dram',
+  cardLogDram: 'Log dram',
   reviewAndAdd: 'Review & add details',
   quickAdd: 'Quick add',
   dismissRecommendation: 'Dismiss',
