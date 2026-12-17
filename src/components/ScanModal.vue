@@ -139,9 +139,13 @@
           <div v-else class="scan-cat-none">{{ t.scanNoMatch || 'No catalogue match — will save with scanned data.' }}</div>
         </template>
 
-        <!-- Actions -->
+        <!-- Actions: review/edit in the standard form (keeps the scanned
+             photo + tasting fields), or quick-add with catalogue data. -->
         <div class="scan-actions">
-          <button class="btn-auth" :disabled="saving" @click="save">
+          <button class="btn-auth" :disabled="saving" @click="reviewAndEdit">
+            {{ t.reviewAndAdd || 'Review & add details' }}
+          </button>
+          <button class="btn-cancel" :disabled="saving" @click="save">
             {{ saving ? t.saving : t.addToList(props.list) }}
           </button>
           <button class="btn-cancel" @click="reset">{{ t.scanAgain }}</button>
@@ -169,6 +173,7 @@ import { useI18n } from '../composables/useI18n.js'
 import { useDialog } from '../composables/useDialog.js'
 import { useCatalogue, cleanSearchQuery } from '../composables/useCatalogue.js'
 import { useWhiskies } from '../composables/useWhiskies.js'
+import { usePhoto } from '../composables/usePhoto.js'
 import CameraCaptureModal from './CameraCaptureModal.vue'
 import {
   Camera as CameraIcon, GlassWater as GlassWaterIcon,
@@ -178,6 +183,7 @@ import {
   AlertTriangle as AlertTriangleIcon
 } from 'lucide-vue-next'
 import { useToast } from '../composables/useToast.js'
+import { track } from '../lib/analytics.js'
 
 const emit = defineEmits(['close', 'identified'])
 
@@ -185,6 +191,7 @@ const props = defineProps({ list: { type: String, default: 'journal' } })
 
 const { t } = useI18n()
 const { insertWhisky } = useWhiskies()
+const { pendingBlob, uploadPhoto } = usePhoto()
 const { toast } = useToast()
 const catalogue = useCatalogue()
 
@@ -505,12 +512,14 @@ function parseModelText(text) {
 // ── Main analyse ──────────────────────────────────────────────────────────────
 
 async function analyse() {
+  track('scan_started', {})
   if (!imageB64.value || !imageFile.value) {
     errorMsg.value = t.value.imageProcessing
     step.value = 'error'
     return
   }
   if (quotaReached.value) {
+    track('scan_quota_hit', {})
     errorMsg.value = t.value.dailyLimitReached(DAILY_CAP)
     step.value = 'error'
     return
@@ -530,6 +539,7 @@ async function analyse() {
       origin:     parsed.origin     || '',
       type:       parsed.type       || 'scotch',
       age:        parsed.age        ? `${parsed.age}${abv ? ' · ' + abv : ''}` : abv,
+      abv,
       nose:       parsed.nose       || '',
       palate:     parsed.palate     || '',
       notes:      parsed.notes      || '',
@@ -539,6 +549,7 @@ async function analyse() {
       frutado:    parsed.frutado    ?? DEFAULTS.frutado,
       especiado:  parsed.especiado  ?? DEFAULTS.especiado,
     }
+    track('scan_completed', { catalogueAvailable: cataloguePicked.value != null })
     step.value = 'result'
     await incrementScans()
 
@@ -573,11 +584,39 @@ async function analyse() {
   }
 }
 
+function reviewAndEdit() {
+  const picked = cataloguePicked.value
+  emit('identified', {
+    name:       picked?.name        || result.value.name        || '',
+    distillery: picked?.distillery  || result.value.distillery  || '',
+    origin:     picked?.country     || result.value.origin      || '',
+    region:     picked?.region      || '',
+    type:       picked?.type        || result.value.type        || 'other',
+    age:        picked?.age         || result.value.age         || '',
+    abv:        picked?.abv         || result.value.abv         || '',
+    price:      picked?.price_band  || '',
+    nose:       picked?.nose        || result.value.nose        || '',
+    palate:     picked?.palate      || result.value.palate      || '',
+    notes:      '',
+    list:       props.list,
+    ...Object.fromEntries(ATTRS.map(a => [a, picked?.[a] ?? result.value[a] ?? DEFAULTS[a]])),
+    __scanFile: imageFile.value || undefined,
+  })
+}
+
 async function save() {
   saving.value = true
   try {
     const id = Date.now()
     const picked = cataloguePicked.value
+    // Keep the user's scanned photo (previously discarded on quick-add).
+    let scannedPhotoUrl = picked?.photo_url || null
+    if (!picked && imageFile.value) {
+      try {
+        pendingBlob.value = imageFile.value
+        scannedPhotoUrl = await uploadPhoto(id)
+      } catch (e) { console.error('[Scan] photo upload failed:', e) }
+    }
 
     await insertWhisky({
       id,
@@ -588,7 +627,7 @@ async function save() {
       type:         picked?.type        || result.value.type        || 'other',
       age:          picked?.age         || result.value.age         || '',
       price:        picked?.price_band  || '',
-      photo_url:    picked?.photo_url   || null,
+      photo_url:    scannedPhotoUrl,
       catalogue_id: picked?.id          || null,
       nose:         picked?.nose        || result.value.nose        || '',
       palate:       picked?.palate      || result.value.palate      || '',
@@ -670,7 +709,7 @@ async function save() {
 
 .scan-quota {
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.58rem;
+  font-size:0.75rem;
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--peat-light);
@@ -712,12 +751,12 @@ async function save() {
 }
 @keyframes spin { to { transform: rotate(360deg); } }
 .scan-loading-text { font-family: 'Inter', sans-serif; font-weight: 600; letter-spacing: -0.01em; font-size: 1.1rem; }
-.scan-loading-sub  { font-family: 'JetBrains Mono', monospace; font-size: 0.6rem; letter-spacing: 0.15em; text-transform: uppercase; color: var(--peat-light); text-align: center; }
+.scan-loading-sub  { font-family: 'JetBrains Mono', monospace; font-size:0.75rem; letter-spacing: 0.15em; text-transform: uppercase; color: var(--peat-light); text-align: center; }
 .scan-cancel { margin-top: 0.5rem; }
 
 .scan-result-header {
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.65rem;
+  font-size:0.75rem;
   letter-spacing: 0.15em;
   text-transform: uppercase;
   color: var(--success);
@@ -748,7 +787,7 @@ async function save() {
 .scan-field:last-child { border-bottom: none; }
 .scan-field-lbl {
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.58rem;
+  font-size:0.75rem;
   text-transform: uppercase;
   letter-spacing: 0.08em;
   color: var(--peat-light);
@@ -782,7 +821,7 @@ async function save() {
   gap: 0.75rem;
 }
 .scan-error-icon { font-size: 2rem; opacity: 0.4; }
-.scan-error-msg  { font-family: 'JetBrains Mono', monospace; font-size: 0.65rem; letter-spacing: 0.08em; color: var(--peat-light); text-align: center; line-height: 1.6; }
+.scan-error-msg  { font-family: 'JetBrains Mono', monospace; font-size:0.75rem; letter-spacing: 0.08em; color: var(--peat-light); text-align: center; line-height: 1.6; }
 .scan-error-retry { margin-top: 1rem; }
 /* ── Catalogue match styles ── */
 .scan-cat-hint {
@@ -844,7 +883,7 @@ async function save() {
   text-overflow: ellipsis;
 }
 .scan-picked-meta {
-  font-size: 0.72rem;
+  font-size:0.75rem;
   color: var(--text-secondary);
   margin-top: 2px;
 }
@@ -907,14 +946,14 @@ async function save() {
   align-items: center;
   gap: 4px;
   margin-top: 2px;
-  font-size: 0.7rem;
+  font-size:0.75rem;
   color: var(--text-secondary);
 }
 .cs-dot { opacity: 0.6; }
-.cs-sub { font-size: 0.68rem; color: var(--text-secondary); margin-top: 1px; }
+.cs-sub { font-size:0.75rem; color: var(--text-secondary); margin-top: 1px; }
 .cs-badge {
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.58rem;
+  font-size:0.75rem;
   letter-spacing: 0.06em;
   text-transform: uppercase;
   padding: 1px 5px;

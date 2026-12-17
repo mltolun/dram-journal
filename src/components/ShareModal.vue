@@ -191,6 +191,7 @@ import { useToast } from '../composables/useToast.js'
 import { useI18n } from '../composables/useI18n.js'
 import { useDialog } from '../composables/useDialog.js'
 import { useMessages } from '../composables/useMessages.js'
+import { track } from '../lib/analytics.js'
 import { currentUser } from '../composables/useAuth.js'
 import { myFollowers, useSubscriptions } from '../composables/useSubscriptions.js'
 
@@ -371,6 +372,7 @@ async function ensureShareUrl() {
     }
 
     shareUrl.value = shareUrlFor(shareId)
+    track('share_link_created', {})
     tip.value = t.value.linkPublicDram
   } catch (e) {
     console.error('Could not generate share link:', e)
@@ -482,7 +484,7 @@ async function sendSelected() {
   margin-bottom: -1px;
   padding: 8px 12px 10px;
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.65rem;
+  font-size:0.75rem;
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--peat-light);
@@ -498,7 +500,7 @@ async function sendSelected() {
 .tab-count {
   background: var(--amber);
   color: #fff;
-  font-size: 0.55rem;
+  font-size:0.75rem;
   border-radius: 999px;
   padding: 1px 5px;
   line-height: 1.5;
@@ -515,7 +517,7 @@ async function sendSelected() {
 }
 .share-empty {
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.68rem;
+  font-size:0.75rem;
   color: var(--peat-light);
   font-style: italic;
   line-height: 1.6;
@@ -539,20 +541,20 @@ async function sendSelected() {
 }
 .share-preview-label {
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.58rem;
+  font-size:0.75rem;
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--peat-light);
 }
 .share-preview-count {
-  font-size: 0.72rem;
+  font-size:0.75rem;
   color: var(--amber-light);
 }
 .share-preview-row {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-  font-size: 0.7rem;
+  font-size:0.75rem;
   color: var(--text-secondary);
 }
 
@@ -569,7 +571,7 @@ async function sendSelected() {
   border-radius: 999px;
   padding: 6px 10px;
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.6rem;
+  font-size:0.75rem;
   letter-spacing: 0.06em;
   text-transform: uppercase;
   cursor: pointer;
@@ -595,7 +597,7 @@ async function sendSelected() {
   border-radius: 999px;
   padding: 6px 10px;
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.6rem;
+  font-size:0.75rem;
   color: var(--text-secondary);
   background: rgba(255, 255, 255, 0.02);
 }
@@ -607,7 +609,7 @@ async function sendSelected() {
 .recent-section { margin-bottom: 14px; }
 .recent-label {
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.58rem;
+  font-size:0.75rem;
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--peat-light);
@@ -636,14 +638,14 @@ async function sendSelected() {
   align-items: center;
   justify-content: center;
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.72rem;
+  font-size:0.75rem;
   font-weight: 600;
   transition: box-shadow 0.15s;
 }
 .recent-chip:hover:not(:disabled) .chip-avatar { box-shadow: 0 0 0 2px var(--amber); }
 .chip-name {
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.58rem;
+  font-size:0.75rem;
   color: var(--text-secondary);
   max-width: 46px;
   overflow: hidden;
@@ -710,7 +712,7 @@ async function sendSelected() {
 
 .search-empty {
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.68rem;
+  font-size:0.75rem;
   color: var(--peat-light);
   font-style: italic;
   text-align: center;
@@ -749,13 +751,13 @@ async function sendSelected() {
   align-items: center;
   justify-content: center;
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.62rem;
+  font-size:0.75rem;
   font-weight: 600;
   flex-shrink: 0;
 }
 .follower-email {
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.72rem;
+  font-size:0.75rem;
   color: var(--text-secondary);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -764,7 +766,7 @@ async function sendSelected() {
 }
 .follower-action {
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.65rem;
+  font-size:0.75rem;
   letter-spacing: 0.08em;
   color: var(--amber);
   flex-shrink: 0;
@@ -802,7 +804,7 @@ async function sendSelected() {
 }
 .compose-email {
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.68rem;
+  font-size:0.75rem;
   color: var(--text-secondary);
   flex: 1;
   overflow: hidden;
@@ -852,7 +854,7 @@ async function sendSelected() {
   border-radius: 8px;
   color: #fff;
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.68rem;
+  font-size:0.75rem;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   cursor: pointer;
@@ -869,7 +871,7 @@ async function sendSelected() {
 /* ── Misc ── */
 .share-tip {
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.65rem;
+  font-size:0.75rem;
   color: var(--peat-light);
   margin-top: 10px;
   text-align: center;

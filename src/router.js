@@ -9,6 +9,8 @@ const ShareView         = () => import('./views/ShareView.vue')
 const ResetView         = () => import('./views/ResetView.vue')
 const WishlistShareView = () => import('./views/WishlistShareView.vue')
 const NotFoundView      = () => import('./views/NotFoundView.vue')
+const LegalView         = () => import('./views/LegalView.vue')
+const SampleView        = () => import('./views/SampleView.vue')
 
 const BASE_TITLE = 'The Dram Journal'
 
@@ -18,6 +20,10 @@ const routes = [
   { path: '/share/:id',       component: ShareView,         meta: { title: `Shared dram – ${BASE_TITLE}` } },
   { path: '/wishlist/:id',    component: WishlistShareView, meta: { title: `Shared wishlist – ${BASE_TITLE}` } },
   { path: '/reset',           component: ResetView,         meta: { title: `Reset password – ${BASE_TITLE}` } },
+  { path: '/privacy',         component: LegalView,         meta: { title: `Privacy – ${BASE_TITLE}`, page: 'privacy' } },
+  { path: '/terms',           component: LegalView,         meta: { title: `Terms – ${BASE_TITLE}`, page: 'terms' } },
+  { path: '/help',            component: LegalView,         meta: { title: `Help – ${BASE_TITLE}`, page: 'help' } },
+  { path: '/sample',          component: SampleView,        meta: { title: `Sample journal – ${BASE_TITLE}` } },
   { path: '/:pathMatch(.*)*', component: NotFoundView,      meta: { title: `Page not found – ${BASE_TITLE}` } },
 ]
 
@@ -33,7 +39,10 @@ export const router = createRouter({
 // Logged-in users landing on the marketing page are sent straight into the app.
 router.beforeEach((to) => {
   if (to.path === '/' && currentUser.value) {
-    return { path: '/app' }
+    // Preserve deep-link query (e.g. ?list=wishlist from a share import)
+    // instead of dropping the user on the default tab.
+    const { auth, ...rest } = to.query
+    return { path: '/app', query: rest }
   }
   return true
 })

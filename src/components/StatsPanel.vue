@@ -105,7 +105,7 @@
             <div class="continent-label">{{ continentLabel(group.continent) }}</div>
             <div class="passport-list">
               <div v-for="p in group.countries" :key="p.country" class="passport-row">
-                <div class="passport-country">{{ p.country }}</div>
+                <button type="button" class="passport-country passport-country-btn" @click="jumpToCountry(p.country)">{{ p.country }}</button>
                 <div class="passport-bar-wrap" role="img" :aria-label="`${p.country}: ${p.count}`">
                   <div class="passport-bar" :style="{ width: (p.count / passport[0].count * 100) + '%' }"></div>
                 </div>
@@ -118,7 +118,7 @@
         <!-- Flat list fallback (single continent or ungrouped) -->
         <div v-else class="passport-list">
           <div v-for="p in passport" :key="p.country" class="passport-row">
-            <div class="passport-country">{{ p.country }}</div>
+            <button type="button" class="passport-country passport-country-btn" @click="jumpToCountry(p.country)">{{ p.country }}</button>
             <div class="passport-bar-wrap" role="img" :aria-label="`${p.country}: ${p.count}`">
               <div
                 class="passport-bar"
@@ -137,6 +137,7 @@
 
 <script setup>
 import { computed, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import {
   ArrowLeft as ArrowLeftIcon,
   Map as MapIcon,
@@ -173,6 +174,12 @@ const CONTINENT_KEY_MAP = {
   'Americas':      'statsContinentAmericas',
   'Asia':          'statsContinentAsia',
   'Rest of World': 'statsContinentRestOfWorld',
+}
+
+const router = useRouter()
+function jumpToCountry(country) {
+  emit('close')
+  router.push({ path: '/app', query: { tab: 'journal', country } })
 }
 
 function continentLabel(continent) {
@@ -283,7 +290,7 @@ function continentLabel(continent) {
 
 .summary-lbl {
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.55rem;
+  font-size:0.75rem;
   letter-spacing: 0.14em;
   text-transform: uppercase;
   color: var(--peat-light, #8A7060);
@@ -304,7 +311,7 @@ function continentLabel(continent) {
 
 .stats-section-label {
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.6rem;
+  font-size:0.75rem;
   letter-spacing: 0.18em;
   text-transform: uppercase;
   color: var(--amber, #A8620A);
@@ -314,7 +321,7 @@ function continentLabel(continent) {
 /* ── My Rankings ── */
 .stats-section-sub {
   font-family: 'Inter', sans-serif;
-  font-size: 0.72rem;
+  font-size:0.75rem;
   color: var(--peat-light);
   margin-bottom: 14px;
   line-height: 1.5;
@@ -347,7 +354,7 @@ function continentLabel(continent) {
 
 .ranking-lbl {
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.52rem;
+  font-size:0.75rem;
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--peat-light);
@@ -407,7 +414,7 @@ function continentLabel(continent) {
 
 .badge-desc {
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.62rem;
+  font-size:0.75rem;
   color: var(--peat-light, #8A7060);
   margin-bottom: 6px;
   line-height: 1.4;
@@ -415,7 +422,7 @@ function continentLabel(continent) {
 
 .badge-earned-label {
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.58rem;
+  font-size:0.75rem;
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--success);
@@ -446,7 +453,7 @@ function continentLabel(continent) {
 
 .badge-progress-text {
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.58rem;
+  font-size:0.75rem;
   color: var(--peat-light);
   white-space: nowrap;
   flex-shrink: 0;
@@ -465,9 +472,10 @@ function continentLabel(continent) {
   gap: 10px;
 }
 
+.passport-country-btn { background: none; border: none; font: inherit; color: var(--amber-light); cursor: pointer; text-align: left; padding: 0; text-decoration: underline; text-underline-offset: 3px; }
 .passport-country {
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.7rem;
+  font-size:0.75rem;
   color: var(--text-secondary);
   width: 110px;
   max-width: 32%;
@@ -479,7 +487,7 @@ function continentLabel(continent) {
 .stats-syncing {
   text-align: center;
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.62rem;
+  font-size:0.75rem;
   letter-spacing: 0.08em;
   color: var(--peat-light);
   padding: 10px 20px 0;
@@ -503,7 +511,7 @@ function continentLabel(continent) {
 
 .passport-count {
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.65rem;
+  font-size:0.75rem;
   color: var(--amber-light, #E8A84C);
   width: 24px;
   text-align: right;
@@ -520,7 +528,7 @@ function continentLabel(continent) {
 
 .flavor-wheel-sub {
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.58rem;
+  font-size:0.75rem;
   color: var(--peat-light, #8A7060);
   text-align: center;
   font-style: italic;
@@ -528,7 +536,7 @@ function continentLabel(continent) {
 
 .flavor-empty {
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.65rem;
+  font-size:0.75rem;
   color: var(--peat-light, #8A7060);
   font-style: italic;
   line-height: 1.5;
@@ -557,7 +565,7 @@ function continentLabel(continent) {
 
 .continent-label {
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.58rem;
+  font-size:0.75rem;
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--amber, #A8620A);
@@ -568,7 +576,7 @@ function continentLabel(continent) {
 .stats-footer {
   padding: 16px 24px;
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.6rem;
+  font-size:0.75rem;
   color: var(--peat-light);
   line-height: 1.5;
   text-align: center;

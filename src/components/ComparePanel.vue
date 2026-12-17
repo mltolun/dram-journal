@@ -148,7 +148,7 @@ useDialog(rootEl, { onClose: () => emit('close') })
 }
 .cp-title {
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.62rem;
+  font-size:0.75rem;
   letter-spacing: 0.18em;
   text-transform: uppercase;
   color: var(--amber);
@@ -158,7 +158,7 @@ useDialog(rootEl, { onClose: () => emit('close') })
   border: 0.5px solid var(--border);
   border-radius: 5px;
   color: var(--peat-light);
-  font-size: 0.7rem;
+  font-size:0.75rem;
   width: 36px;
   height: 36px;
   cursor: pointer;
@@ -192,7 +192,7 @@ useDialog(rootEl, { onClose: () => emit('close') })
   height: 20px;
   border-radius: 50%;
   color: var(--on-amber);
-  font-size: 0.65rem;
+  font-size:0.75rem;
   font-weight: 700;
   margin-right: 6px;
   vertical-align: 1px;
@@ -233,7 +233,7 @@ useDialog(rootEl, { onClose: () => emit('close') })
 /* Inline label shown above each value */
 .cp-inline-lbl {
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.52rem;
+  font-size:0.75rem;
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--peat-light);
@@ -241,7 +241,7 @@ useDialog(rootEl, { onClose: () => emit('close') })
 }
 .cp-section-lbl {
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.58rem;
+  font-size:0.75rem;
   letter-spacing: 0.14em;
   text-transform: uppercase;
   color: var(--amber);
@@ -255,7 +255,7 @@ useDialog(rootEl, { onClose: () => emit('close') })
 }
 .cp-origin {
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.56rem;
+  font-size:0.75rem;
   color: var(--peat-light);
   margin-bottom: 4px;
 }
@@ -282,7 +282,7 @@ useDialog(rootEl, { onClose: () => emit('close') })
 .cm-badge {
   display: inline-block;
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.58rem;
+  font-size:0.75rem;
   padding: 3px 9px;
   border-radius: 20px;
   line-height: 1.4;
@@ -309,7 +309,7 @@ useDialog(rootEl, { onClose: () => emit('close') })
 }
 .cp-bar-val {
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.6rem;
+  font-size:0.75rem;
   color: var(--peat-light);
   width: 14px;
   text-align: right;

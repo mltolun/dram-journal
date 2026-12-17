@@ -4,7 +4,8 @@
     {{ t.recsLoadFailed }}
     <button class="recs-retry" type="button" @click="load">{{ t.tryAgain }}</button>
   </div>
-  <div v-else-if="recommendations.length > 0" class="recs-section">
+  <div v-else-if="visibleRecs.length === 0" class="recs-empty" role="status">{{ t.recsEmpty }}</div>
+  <div v-else class="recs-section">
 
     <div class="recs-header">
       <div class="recs-title"><SparklesIcon :size="13" style="display:inline;vertical-align:middle;margin-right:5px;" />{{ t.recsTitle }}</div>
@@ -12,7 +13,7 @@
     </div>
 
     <div class="recs-grid">
-      <div v-for="(rec, i) in recommendations" :key="i" class="wcard rec-card">
+      <div v-for="(rec, i) in visibleRecs" :key="i" class="wcard rec-card">
 
         <img v-if="rec.photo_url" :src="rec.photo_url" :alt="rec.name" class="wcard-photo" loading="lazy" decoding="async">
 
@@ -42,6 +43,7 @@
           <button class="wcard-btn" @click="addToWishlist(rec, i)" :disabled="addedIds.has(i) || addingIds.has(i)" :aria-busy="addingIds.has(i)">
             <CheckIcon v-if="addedIds.has(i)" :size="11" aria-hidden="true" /><HeartIcon v-else :size="11" aria-hidden="true" /> {{ addedIds.has(i) ? t.added : (addingIds.has(i) ? t.adding : t.addToWishlistBtn) }}
           </button>
+          <button class="wcard-btn" @click="dismissRec(rec)">{{ t.dismissRecommendation }}</button>
         </div>
 
       </div>
@@ -72,6 +74,10 @@ const addedIds        = ref(new Set())
 const addingIds       = ref(new Set())
 const recsLoading     = ref(true)
 const recsError       = ref(false)
+
+const dismissedNames = ref(new Set())
+const visibleRecs = computed(() => recommendations.value.filter(r => !dismissedNames.value.has(r.name)))
+function dismissRec(rec) { dismissedNames.value = new Set([...dismissedNames.value, rec.name]) }
 
 const generatedDate = computed(() => {
   if (!generatedAt.value) return ''
@@ -153,6 +159,7 @@ async function addToWishlist(rec, index) {
 </script>
 
 <style scoped>
+.recs-empty { font-size: 0.82rem; color: var(--text-secondary); border: 0.5px dashed var(--border); border-radius: var(--radius-md, 10px); padding: 16px; line-height: 1.55; }
 .recs-section {
   padding: 0;
 }
@@ -166,7 +173,7 @@ async function addToWishlist(rec, index) {
 }
 .recs-title {
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.62rem;
+  font-size:0.75rem;
   letter-spacing: 0.18em;
   text-transform: uppercase;
   color: var(--amber);
@@ -188,13 +195,13 @@ async function addToWishlist(rec, index) {
 }
 .rec-price {
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.58rem;
+  font-size:0.75rem;
   color: var(--amber-light);
   margin-top: 2px;
 }
 .rec-reason {
   font-family: 'Inter', sans-serif;
-  font-size: 0.7rem;
+  font-size:0.75rem;
   color: var(--peat-light);
   font-style: italic;
   line-height: 1.4;
@@ -226,7 +233,7 @@ async function addToWishlist(rec, index) {
 .recs-retry:hover { border-color: var(--amber); color: var(--amber-light); }
 .recs-footer {
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.55rem;
+  font-size:0.75rem;
   letter-spacing: 0.08em;
   color: var(--peat-light);
   text-align: right;

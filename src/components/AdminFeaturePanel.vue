@@ -390,7 +390,7 @@ onMounted(async () => {
 
 .admin-badge {
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.54rem;
+  font-size:0.75rem;
   letter-spacing: 0.1em;
   text-transform: uppercase;
   background: rgba(200,130,42,0.2);
@@ -419,7 +419,7 @@ onMounted(async () => {
   border-radius: 999px;
   padding: 4px 11px;
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.58rem;
+  font-size:0.75rem;
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--text-secondary);
@@ -433,7 +433,7 @@ onMounted(async () => {
   color: var(--amber-light);
   border-radius: 999px;
   padding: 0 5px;
-  font-size: 0.52rem;
+  font-size:0.75rem;
   line-height: 1.6;
   min-width: 16px;
   text-align: center;
@@ -447,7 +447,7 @@ onMounted(async () => {
 }
 .fr-loading {
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.65rem;
+  font-size:0.75rem;
   color: var(--peat-light);
   padding: 20px 0;
   text-align: center;
@@ -492,7 +492,7 @@ onMounted(async () => {
 }
 .admin-item-submitter {
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.57rem;
+  font-size:0.75rem;
   color: var(--peat-light);
 }
 
@@ -500,7 +500,7 @@ onMounted(async () => {
 .fr-status-badge {
   flex-shrink: 0;
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.54rem;
+  font-size:0.75rem;
   letter-spacing: 0.1em;
   text-transform: uppercase;
   border-radius: 999px;
@@ -521,7 +521,7 @@ onMounted(async () => {
 .admin-field-group { margin-bottom: 10px; }
 .admin-field-label {
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.55rem;
+  font-size:0.75rem;
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--peat-light);
@@ -555,7 +555,7 @@ onMounted(async () => {
 }
 .admin-ctrl-label {
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.58rem;
+  font-size:0.75rem;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--text-secondary);
@@ -563,7 +563,7 @@ onMounted(async () => {
   flex-shrink: 0;
 }
 .admin-ctrl-hint {
-  font-size: 0.52rem;
+  font-size:0.75rem;
   color: var(--peat-light);
   margin-left: 4px;
   text-transform: none;
@@ -613,7 +613,7 @@ onMounted(async () => {
   border: none;
   border-radius: 6px;
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.62rem;
+  font-size:0.75rem;
   letter-spacing: 0.1em;
   text-transform: uppercase;
   cursor: pointer;
@@ -628,21 +628,21 @@ onMounted(async () => {
   border: 0.5px solid rgba(226,75,74,0.4);
   border-radius: 6px;
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.6rem;
+  font-size:0.75rem;
   color: #e08888;
   cursor: pointer;
   transition: background 0.15s;
 }
 .admin-delete-btn:hover { background: rgba(226,75,74,0.1); }
 
-.admin-save-ok  { font-family: 'JetBrains Mono', monospace; font-size: 0.6rem; color: #1D9E75; margin-top: 6px; }
-.admin-save-err { font-family: 'JetBrains Mono', monospace; font-size: 0.6rem; color: #e08888; margin-top: 6px; }
+.admin-save-ok  { font-family: 'JetBrains Mono', monospace; font-size:0.75rem; color: #1D9E75; margin-top: 6px; }
+.admin-save-err { font-family: 'JetBrains Mono', monospace; font-size:0.75rem; color: #e08888; margin-top: 6px; }
 
 .fr-expand-btn {
   background: none;
   border: none;
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.55rem;
+  font-size:0.75rem;
   color: var(--peat-light);
   cursor: pointer;
   padding: 4px 0 0;
@@ -691,7 +691,7 @@ onMounted(async () => {
   border: 0.5px solid rgba(226,75,74,0.5);
   border-radius: 6px;
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.6rem;
+  font-size:0.75rem;
   color: #e08888;
   cursor: pointer;
 }
@@ -701,7 +701,7 @@ onMounted(async () => {
   border: 0.5px solid var(--border);
   border-radius: 6px;
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.6rem;
+  font-size:0.75rem;
   color: var(--text-secondary);
   cursor: pointer;
 }
@@ -726,7 +726,7 @@ onMounted(async () => {
 .access-denied-body strong { color: var(--amber-light); }
 .access-denied-body code {
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.72rem;
+  font-size:0.75rem;
   background: rgba(200,130,42,0.1);
   padding: 1px 5px;
   border-radius: 3px;

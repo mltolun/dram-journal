@@ -13,6 +13,12 @@
       <!-- Right: Avatar -->
       <div class="header-right">
 
+        <span v-if="syncLabel" class="sync-label">{{ syncLabel }}</span>
+        <button type="button" class="header-icon-btn" @click="inboxOpen = true" :aria-label="`${t.inbox}${totalInboxCount ? ` (${totalInboxCount})` : ''}`">
+          <InboxIcon :size="17" aria-hidden="true" />
+          <span v-if="totalInboxCount" class="header-icon-badge">{{ totalInboxCount }}</span>
+        </button>
+
         <!-- Avatar + dropdown -->
         <div class="avatar-wrap" ref="avatarWrap">
           <button
@@ -67,6 +73,10 @@
               <button class="avatar-menu-item" @click="doExport" role="menuitem">
                 <DownloadIcon :size="14" aria-hidden="true" /> {{ t.exportCsv }}
               </button>
+              <button class="avatar-menu-item" @click="menuOpen = false; importInput?.click()" role="menuitem">
+                <UploadIcon :size="14" aria-hidden="true" /> {{ t.importCsv }}
+              </button>
+              <input ref="importInput" type="file" accept=".csv,text/csv" style="display:none" @change="onImportFile" />
               <template v-if="isAdmin">
                 <div class="avatar-menu-divider"></div>
                 <button class="avatar-menu-item avatar-menu-item--admin" @click="openAdminPanel" role="menuitem">
@@ -77,6 +87,13 @@
               <div class="avatar-menu-divider"></div>
               <button class="avatar-menu-item" @click="menuOpen = false; featureOpen = true" role="menuitem">
                 <LightbulbIcon :size="14" aria-hidden="true" /> {{ t.featureRequests }}
+              </button>
+              <div class="avatar-menu-divider"></div>
+              <RouterLink class="avatar-menu-item" to="/help" role="menuitem" @click="menuOpen = false">
+                <LifeBuoyIcon :size="14" aria-hidden="true" /> {{ t.helpSupport }}
+              </RouterLink>
+              <button class="avatar-menu-item avatar-menu-item--danger" @click="doDeleteMyData" role="menuitem">
+                <Trash2Icon :size="14" aria-hidden="true" /> {{ t.deleteMyData }}
               </button>
               <div class="avatar-menu-divider"></div>
               <button class="avatar-menu-item" @click="doToggleLocale" role="menuitem">
@@ -101,11 +118,14 @@
 <script setup>
 import { computed, ref, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import { useAuth, currentUser } from '../composables/useAuth.js'
-import { whiskies, syncStatus } from '../composables/useWhiskies.js'
+import { whiskies, syncStatus, useWhiskies } from '../composables/useWhiskies.js'
 import { useTheme } from '../composables/useTheme.js'
 import { useToast } from '../composables/useToast.js'
 import { useI18n } from '../composables/useI18n.js'
-import { exportCSV } from '../utils/csv.js'
+import { useConfirm } from '../composables/useConfirm.js'
+import { usePhoto } from '../composables/usePhoto.js'
+import { track } from '../lib/analytics.js'
+import { exportCSV, parseWhiskyCSV } from '../utils/csv.js'
 import { sb } from '../lib/supabase.js'
 import { useSubscriptions } from '../composables/useSubscriptions.js'
 import { useMessages } from '../composables/useMessages.js'
@@ -118,15 +138,21 @@ import { featureOpen } from '../composables/usePanels.js'
 import {
   Inbox as InboxIcon,
   Download as DownloadIcon,
+  Upload as UploadIcon,
   Settings as SettingsIcon,
   Globe as GlobeIcon,
   LogOut as LogOutIcon,
   Sun as SunIcon,
   Moon as MoonIcon,
   Lightbulb as LightbulbIcon,
+  LifeBuoy as LifeBuoyIcon,
+  Trash2 as Trash2Icon,
 } from 'lucide-vue-next'
 
 const { signOut } = useAuth()
+const { insertWhisky, deleteWhisky } = useWhiskies()
+const { deletePhoto } = usePhoto()
+const { confirmAction } = useConfirm()
 const { theme, THEMES } = useTheme()
 const { toast } = useToast()
 const { locale, t, toggleLocale } = useI18n()
@@ -157,8 +183,31 @@ const onVisibilityChange = () => {
   if (document.visibilityState === 'visible') loadInbox()
 }
 
+const importInput = ref(null)
+async function onImportFile(e) {
+  const file = e.target.files?.[0]
+  e.target.value = ''
+  if (!file) return
+  try {
+    const rows = parseWhiskyCSV(await file.text())
+    if (rows.length === 0) { toast(t.value.csvNoRows); return }
+    let ok = 0, skipped = 0
+    for (const [i, fields] of rows.entries()) {
+      try { await insertWhisky({ id: Date.now() + i, ...fields }); ok++ }
+      catch (err) { console.error('csv import row failed:', err); skipped++ }
+    }
+    track('csv_imported', { ok, skipped })
+    toast(t.value.csvImported(ok, skipped))
+  } catch (err) {
+    console.error('csv import failed:', err)
+    toast('⚠ ' + t.value.csvImportFailed)
+  }
+}
+function onImportShortcut() { importInput.value?.click() }
+
 onMounted(() => {
   document.addEventListener('click', onClickOutside, true)
+  window.addEventListener('dj:import-csv', onImportShortcut)
   document.addEventListener('visibilitychange', onVisibilityChange)
   loadSubscriptions()
   loadInbox()
@@ -167,6 +216,7 @@ onMounted(() => {
 })
 onBeforeUnmount(() => {
   document.removeEventListener('click', onClickOutside, true)
+  window.removeEventListener('dj:import-csv', onImportShortcut)
   document.removeEventListener('visibilitychange', onVisibilityChange)
   clearInterval(pollInterval)
 })
@@ -229,6 +279,28 @@ function openAdminPanel() {
   adminOpen.value = true
 }
 
+async function doDeleteMyData() {
+  menuOpen.value = false
+  if (!currentUser.value) return
+  if (!(await confirmAction({ message: t.value.deleteDataConfirm, confirmLabel: t.value.deleteMyData, danger: true }))) return
+  const uid = currentUser.value.id
+  try {
+    for (const w of [...whiskies.value]) {
+      try { await deleteWhisky(w.id); if (w.photo_url) deletePhoto(w.id, null, w.photo_url) } catch {}
+    }
+    await sb.from('dram_logs').delete().eq('user_id', uid)
+    await sb.from('direct_messages').delete().or(`sender_id.eq.${uid},recipient_id.eq.${uid}`)
+    await sb.from('subscriptions').delete().or(`follower_id.eq.${uid},following_id.eq.${uid}`)
+    await sb.from('activity_feed').delete().eq('user_id', uid)
+    track('data_deleted', {})
+    toast(t.value.dataDeleted)
+    await signOut()
+  } catch (e) {
+    console.error('delete my data failed:', e)
+    toast('⚠ ' + t.value.actionFailed)
+  }
+}
+
 function doExport() {
   menuOpen.value = false
   if (whiskies.value.length === 0) { toast(t.value.nothingToExport); return }
@@ -263,6 +335,13 @@ async function doSignOut() {
 </script>
 
 <style scoped>
+/* ── Header icon button + sync label ── */
+.header-icon-btn { position: relative; width: 38px; height: 38px; border-radius: 50%; background: none; border: 0.5px solid var(--border-hi); color: var(--text-secondary); display: flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0; }
+.header-icon-btn:hover { color: var(--amber-light); border-color: var(--amber); }
+.header-icon-badge { position: absolute; top: -4px; right: -4px; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 999px; background: var(--amber); color: var(--on-amber); font-size:0.75rem; font-weight: 700; display: flex; align-items: center; justify-content: center; }
+.sync-label { font-family: 'JetBrains Mono', monospace; font-size:0.75rem; color: var(--peat-light); text-transform: uppercase; letter-spacing: 0.06em; flex-shrink: 0; }
+@media (max-width: 900px) { .sync-label { display: none; } }
+
 /* ── Avatar ── */
 .avatar-wrap { position: relative; flex-shrink: 0; }
 .user-avatar {
@@ -320,7 +399,7 @@ async function doSignOut() {
 }
 .avatar-menu-email {
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.58rem;
+  font-size:0.75rem;
   color: var(--peat-light);
   padding: 10px 14px 8px;
   white-space: nowrap;
@@ -339,7 +418,7 @@ async function doSignOut() {
 }
 .theme-row-label {
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.6rem;
+  font-size:0.75rem;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--text-secondary);
@@ -363,7 +442,7 @@ async function doSignOut() {
 .theme-option-icon { font-size: 0.9rem; }
 .theme-option-label {
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.46rem;
+  font-size:0.75rem;
   letter-spacing: 0.05em;
   text-transform: uppercase;
   color: var(--peat-light);
@@ -380,7 +459,7 @@ async function doSignOut() {
   background: none;
   border: none;
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.62rem;
+  font-size:0.75rem;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--text-secondary);
@@ -396,7 +475,7 @@ async function doSignOut() {
   margin-left: auto;
   background: var(--amber);
   color: var(--on-amber);
-  font-size: 0.55rem;
+  font-size:0.75rem;
   font-weight: 600;
   border-radius: 999px;
   padding: 1px 6px;

@@ -115,7 +115,9 @@ export function useWhiskies() {
       if (exists) {
         setSync('ok')
         const existing = whiskies.value.find(w => w.catalogue_id === fields.catalogue_id)
-        throw new Error(`"${existing.name}" is already in your ${existing.list === 'journal' ? 'journal' : 'wishlist'}.`)
+        const dupErr = new Error(`"${existing.name}" is already in your ${existing.list === 'journal' ? 'journal' : 'wishlist'}.`)
+        dupErr.code = 'already-exists'; dupErr.existingName = existing.name; dupErr.existingList = existing.list
+        throw dupErr
       }
     } else {
       const name = (fields.name || '').toLowerCase().trim()
@@ -127,7 +129,9 @@ export function useWhiskies() {
       )
       if (exists) {
         setSync('ok')
-        throw new Error(`"${fields.name}" is already in your collection.`)
+        const dupErr = new Error(`"${fields.name}" is already in your collection.`)
+        dupErr.code = 'already-exists'; dupErr.existingName = fields.name; dupErr.existingList = fields.list || 'journal'
+        throw dupErr
       }
     }
     // eslint-disable-next-line no-unused-vars

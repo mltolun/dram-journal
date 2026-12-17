@@ -46,8 +46,8 @@
           :aria-expanded="filtersOpen"
         ><SlidersHorizontalIcon :size="14" aria-hidden="true" /> <span class="btn-label">{{ t.filters }}</span><span v-if="filterCount > 0" class="filter-count">{{ filterCount }}</span></button>
 
-        <!-- Add Entry dropdown (desktop only) -->
-        <div class="add-entry-wrap" ref="addWrap">
+        <!-- Add Entry dropdown (desktop only, not in Feed — nothing to add there) -->
+        <div v-if="activeList !== 'feed' && activeList !== 'stats'" class="add-entry-wrap" ref="addWrap">
           <button
             class="btn-t btn-primary btn-add-desktop"
             ref="addBtn"
@@ -60,11 +60,11 @@
             <div v-if="addOpen" class="add-menu" ref="addMenuEl" role="menu" :aria-label="t.addEntry" @keydown="onAddMenuKeydown">
               <button class="add-menu-item" @click.stop="choose('add')" role="menuitem">
                 <SearchIcon :size="14" aria-hidden="true" />
-                <span class="add-menu-label">{{ t.searchCatalogue }}</span>
+                <span class="add-menu-label">{{ t.searchCatalogue }}<span v-if="lastPath === 'catalogue'" class="last-used-tag">{{ t.lastUsed }}</span></span>
               </button>
               <button class="add-menu-item" @click.stop="choose('scan')" role="menuitem">
                 <CameraIcon :size="14" aria-hidden="true" />
-                <span class="add-menu-label">{{ t.scanBottle }}</span>
+                <span class="add-menu-label">{{ t.scanBottle }}<span v-if="lastPath === 'scan'" class="last-used-tag">{{ t.lastUsed }}</span></span>
               </button>
             </div>
           </transition>
@@ -79,6 +79,8 @@
 import { computed, ref, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import { useI18n } from '../composables/useI18n.js'
 import { searchQuery } from '../composables/useSearch.js'
+import { storage } from '../lib/storage.js'
+import { track } from '../lib/analytics.js'
 import {
   X as XIcon,
   Columns2 as Columns2Icon,
@@ -101,18 +103,22 @@ const props = defineProps({
 
 const emit = defineEmits(['compare', 'filter', 'add', 'scan'])
 
-const showToolbar = computed(() =>
-  props.selectedCount > 0 ||
-  props.activeList === 'journal'
-)
+// Search (and Add, outside Feed) is available in every tab — the Wishlist
+// and Feed both filter by searchQuery, so hiding the toolbar there made
+// that filtering unreachable and left desktop Wishlist with no way to add.
+const showToolbar = computed(() => props.activeList !== 'stats')
 
 const addOpen = ref(false)
 const addWrap = ref(null)
 const addBtn = ref(null)
 const addMenuEl = ref(null)
 
+const lastPath = ref(storage.get('dj_add_path') || '')
 function choose(action) {
   addOpen.value = false
+  lastPath.value = action === 'add' ? 'catalogue' : 'scan'
+  storage.set('dj_add_path', lastPath.value)
+  track('add_path', { path: lastPath.value, surface: 'toolbar' })
   if (action === 'add') emit('add')
   else emit('scan')
 }
@@ -150,6 +156,7 @@ onBeforeUnmount(() => document.removeEventListener('click', onClickOutside))
 </script>
 
 <style scoped>
+.last-used-tag { margin-left: 8px; font-size: 0.72rem; color: var(--amber-light); border: 0.5px solid var(--border-hi); border-radius: 999px; padding: 1px 7px; }
 .btn-filter.active { background: rgba(200,130,42,0.12); color: var(--amber); border-color: rgba(200,130,42,0.4); }
 .filter-count {
   display: inline-flex;
@@ -161,7 +168,7 @@ onBeforeUnmount(() => document.removeEventListener('click', onClickOutside))
   border-radius: 8px;
   background: var(--amber);
   color: var(--peat);
-  font-size: 0.6rem;
+  font-size:0.75rem;
   font-weight: 700;
   margin-left: 2px;
 }

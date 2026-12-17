@@ -15,7 +15,7 @@
           </div>
         </div>
         <button class="l-btn-ghost l-nav-auth-btn" @click="goToApp('login')">{{ L.nav.signIn }}</button>
-        <button class="l-btn-primary l-nav-auth-btn" @click="goToApp('register')">{{ L.nav.startFree }}</button>
+        <button class="l-btn-primary l-nav-auth-btn" @click="goToApp('register', 'nav')">{{ L.nav.startFree }}</button>
         <button class="l-btn-ghost l-nav-user-icon" @click="goToApp('login')" :aria-label="L.nav.signIn">
           <UserIcon :size="20" />
         </button>
@@ -30,12 +30,12 @@
         <h1 class="l-hero-title" v-html="L.hero.title"></h1>
         <p class="l-hero-sub">{{ L.hero.sub }}</p>
         <div class="l-hero-cta">
-          <button class="l-btn-primary l-btn-lg" @click="goToApp('register')">
+          <button class="l-btn-primary l-btn-lg" @click="goToApp('register', 'hero')">
             <BookOpenIcon :size="16" /> {{ L.hero.ctaMain }}
           </button>
-          <button class="l-btn-outline l-btn-lg" @click="goToApp('login')">
-            {{ L.nav.signIn }}
-          </button>
+          <RouterLink class="l-btn-ghost l-sample-link" to="/sample" @click="trackSample">
+            {{ t.heroSampleLink }}
+          </RouterLink>
         </div>
         <p class="l-hero-note">{{ L.hero.note }}</p>
       </div>
@@ -102,6 +102,14 @@
         </div>
       </div>
     </section>
+
+    <!-- ── MID-PAGE CTA ── -->
+    <div class="l-mid-cta">
+      <button class="l-btn-primary l-btn-lg" @click="goToApp('register', 'mid')">
+        <BookOpenIcon :size="16" /> {{ L.cta.btn }}
+      </button>
+      <RouterLink class="l-btn-ghost" to="/sample">{{ t.heroSampleLink }}</RouterLink>
+    </div>
 
     <!-- ── FLAVOUR PROFILE SHOWCASE ── -->
     <section class="l-showcase">
@@ -232,7 +240,7 @@
     <section class="l-cta">
       <h2 class="l-cta-title">{{ L.cta.title }}</h2>
       <p class="l-cta-sub">{{ L.cta.sub }}</p>
-      <button class="l-btn-primary l-btn-xl" @click="goToApp('register')">
+      <button class="l-btn-primary l-btn-xl" @click="goToApp('register', 'final')">
         <BookOpenIcon :size="18" /> {{ L.cta.btn }}
       </button>
     </section>
@@ -240,6 +248,12 @@
     <!-- ── FOOTER ── -->
     <footer class="l-footer">
       <div class="l-footer-brand">The <span>Dram</span> Journal</div>
+      <nav class="l-footer-links" :aria-label="t.helpLink">
+        <RouterLink to="/sample">{{ t.sampleLink }}</RouterLink>
+        <RouterLink to="/privacy">{{ t.privacyLink }}</RouterLink>
+        <RouterLink to="/terms">{{ t.termsLink }}</RouterLink>
+        <RouterLink to="/help">{{ t.helpLink }}</RouterLink>
+      </nav>
       <div class="l-footer-copy">{{ L.footer.copy }}</div>
     </footer>
 
@@ -251,6 +265,7 @@ import { onMounted, onBeforeUnmount, computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { currentUser, useAuth } from '../composables/useAuth.js'
 import { useI18n, detectLocale } from '../composables/useI18n.js'
+import { track } from '../lib/analytics.js'
 import {
   BookOpen as BookOpenIcon,
   Star as StarIcon,
@@ -280,9 +295,11 @@ onMounted(async () => {
   if (currentUser.value) router.push('/app')
 })
 
-function goToApp(tab) {
+function goToApp(tab, placement = 'cta') {
+  track('landing_cta_click', { placement, tab })
   router.push({ path: '/app', query: { auth: tab } })
 }
+function trackSample() { track('landing_sample_click', { placement: 'hero' }) }
 
 // ── Data ──────────────────────────────────────────────────────────────────────
 
@@ -364,13 +381,13 @@ onBeforeUnmount(() => {
 }
 
 /* ── Shared type classes reused from global (light theme values) ── */
-.wcard-type { font-size:0.6rem; font-weight:600; letter-spacing:0.05em; text-transform:uppercase; padding:2px 8px; border-radius:20px; flex-shrink:0; display:inline-block; }
+.wcard-type { font-size:0.75rem; font-weight:600; letter-spacing:0.05em; text-transform:uppercase; padding:2px 8px; border-radius:20px; flex-shrink:0; display:inline-block; }
 .type-scotch { background:rgba(200,130,42,0.12); color:#9a5d10; }
 .type-irish  { background:rgba(50,170,100,0.12); color:#1a7a45; }
 
 /* ── Typography helpers ── */
 .l-section-eyebrow {
-  font-size: 0.68rem;
+  font-size:0.75rem;
   font-weight: 600;
   letter-spacing: 0.14em;
   text-transform: uppercase;
@@ -482,7 +499,7 @@ onBeforeUnmount(() => {
 }
 
 .l-eyebrow {
-  font-size: 0.68rem;
+  font-size:0.75rem;
   font-weight: 600;
   letter-spacing: 0.14em;
   text-transform: uppercase;
@@ -516,7 +533,7 @@ onBeforeUnmount(() => {
 }
 
 .l-hero-note {
-  font-size: 0.68rem;
+  font-size:0.75rem;
   color: #6E5F52;
   font-family: 'JetBrains Mono', monospace;
   letter-spacing: 0.03em;
@@ -552,7 +569,7 @@ onBeforeUnmount(() => {
   margin-bottom: 2px;
 }
 .l-mock-dist {
-  font-size: 0.68rem;
+  font-size:0.75rem;
   color: #6E5F52;
   margin-bottom: 14px;
   font-family: 'JetBrains Mono', monospace;
@@ -568,7 +585,7 @@ onBeforeUnmount(() => {
 }
 .l-mock-note-row { display: flex; flex-direction: column; gap: 2px; }
 .l-mock-note-lbl {
-  font-size: 0.55rem;
+  font-size:0.75rem;
   font-weight: 600;
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -587,7 +604,7 @@ onBeforeUnmount(() => {
   animation: lBarReveal 0.45s calc(0.5s + var(--delay)) ease both;
 }
 .l-mock-bar-lbl {
-  font-size: 0.58rem;
+  font-size:0.75rem;
   color: #6E5F52;
   width: 60px;
   flex-shrink: 0;
@@ -606,7 +623,7 @@ onBeforeUnmount(() => {
   transform-origin: left;
 }
 .l-mock-bar-val {
-  font-size: 0.6rem;
+  font-size:0.75rem;
   color: #6E5F52;
   width: 10px;
   text-align: right;
@@ -632,7 +649,7 @@ onBeforeUnmount(() => {
   display: flex; align-items: center;
 }
 .l-mock-float-title {
-  font-size: 0.58rem;
+  font-size:0.75rem;
   font-weight: 600;
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -696,7 +713,7 @@ onBeforeUnmount(() => {
 }
 .l-feat-tags { display: flex; flex-wrap: wrap; gap: 5px; }
 .l-feat-tag {
-  font-size: 0.58rem;
+  font-size:0.75rem;
   font-weight: 600;
   letter-spacing: 0.07em;
   text-transform: uppercase;
@@ -748,7 +765,7 @@ onBeforeUnmount(() => {
   margin-bottom: 2px;
 }
 .l-profile-sub {
-  font-size: 0.65rem;
+  font-size:0.75rem;
   color: #6E5F52;
   font-family: 'JetBrains Mono', monospace;
 }
@@ -759,7 +776,7 @@ onBeforeUnmount(() => {
   animation: lBarReveal 0.45s var(--delay, 0s) ease both;
 }
 .l-attr-label {
-  font-size: 0.6rem;
+  font-size:0.75rem;
   color: #6E5F52;
   width: 68px;
   flex-shrink: 0;
@@ -778,7 +795,7 @@ onBeforeUnmount(() => {
   transform-origin: left;
 }
 .l-attr-val {
-  font-size: 0.62rem;
+  font-size:0.75rem;
   color: #B06A0A;
   width: 20px;
   text-align: right;
@@ -792,7 +809,7 @@ onBeforeUnmount(() => {
 }
 .l-pnote { display: flex; flex-direction: column; gap: 2px; }
 .l-pnote-lbl {
-  font-size: 0.55rem;
+  font-size:0.75rem;
   font-weight: 600;
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -855,7 +872,7 @@ onBeforeUnmount(() => {
   line-height: 1.2;
 }
 .l-cmp-dist {
-  font-size: 0.58rem;
+  font-size:0.75rem;
   color: #6E5F52;
   font-family: 'JetBrains Mono', monospace;
 }
@@ -871,7 +888,7 @@ onBeforeUnmount(() => {
   animation: lBarReveal 0.45s calc(0.3s + var(--delay, 0s)) ease both;
 }
 .l-cmp-hbar-lbl {
-  font-size: 0.5rem;
+  font-size:0.75rem;
   color: #6E5F52;
   font-family: 'JetBrains Mono', monospace;
   text-transform: uppercase;
@@ -896,7 +913,7 @@ onBeforeUnmount(() => {
 .l-cmp-hcol:nth-child(2) .l-cmp-hbar-fill { background: #5070A0; }
 .l-cmp-hcol:nth-child(3) .l-cmp-hbar-fill { background: #408060; }
 .l-cmp-hbar-val {
-  font-size: 0.5rem;
+  font-size:0.75rem;
   color: #6E5F52;
   font-family: 'JetBrains Mono', monospace;
   width: 8px;
@@ -947,7 +964,7 @@ onBeforeUnmount(() => {
   margin-bottom: 6px;
 }
 .l-msg-pill {
-  font-size: 0.55rem;
+  font-size:0.75rem;
   font-weight: 600;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -959,12 +976,12 @@ onBeforeUnmount(() => {
   font-family: 'JetBrains Mono', monospace;
 }
 .l-msg-date {
-  font-size: 0.6rem;
+  font-size:0.75rem;
   color: #6E5F52;
   font-family: 'JetBrains Mono', monospace;
 }
 .l-msg-from {
-  font-size: 0.65rem;
+  font-size:0.75rem;
   color: #B06A0A;
   font-family: 'JetBrains Mono', monospace;
   margin-bottom: 8px;
@@ -977,7 +994,7 @@ onBeforeUnmount(() => {
   margin-bottom: 1px;
 }
 .l-msg-sub {
-  font-size: 0.65rem;
+  font-size:0.75rem;
   color: #6E5F52;
   font-family: 'JetBrains Mono', monospace;
   margin-bottom: 10px;
@@ -1008,7 +1025,7 @@ onBeforeUnmount(() => {
   margin-bottom: 2px;
 }
 .l-scan-sub {
-  font-size: 0.72rem;
+  font-size:0.75rem;
   color: #6E5F52;
   line-height: 1.4;
 }
@@ -1077,7 +1094,7 @@ onBeforeUnmount(() => {
   text-overflow: ellipsis;
 }
 .l-bdg-desc {
-  font-size: 0.7rem;
+  font-size:0.75rem;
   color: #6E5F52;
   line-height: 1.4;
 }
@@ -1103,6 +1120,13 @@ onBeforeUnmount(() => {
   line-height: 1.6;
 }
 
+.l-sample-link { text-decoration: none; display: inline-flex; align-items: center; font-size: 0.9rem; }
+.l-mid-cta { display: flex; gap: 10px; justify-content: center; align-items: center; flex-wrap: wrap; padding: 8px 48px 0; }
+.l-mid-cta a { text-decoration: none; }
+.l-footer-links { display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; }
+.l-footer-links a { color: #6E5F52; text-decoration: none; font-size: 0.78rem; }
+.l-footer-links a:hover { color: #B06A0A; }
+
 /* ── FOOTER ── */
 .l-footer {
   padding: 28px 48px;
@@ -1118,7 +1142,7 @@ onBeforeUnmount(() => {
 }
 .l-footer-brand span { color: #C87E20; }
 .l-footer-copy {
-  font-size: 0.68rem;
+  font-size:0.75rem;
   color: rgba(0,0,0,0.55);
   font-family: 'JetBrains Mono', monospace;
 }
@@ -1224,7 +1248,10 @@ onBeforeUnmount(() => {
 .l-nav-user-icon { display: none; padding: 6px; }
 
 @media (max-width: 600px) {
-  .l-nav-auth-btn { display: none; }
+  /* Returning users keep the icon sign-in; the primary CTA stays as
+     compact text instead of collapsing to icon-only. */
+  .l-btn-ghost.l-nav-auth-btn { display: none; }
+  .l-nav-auth-btn { padding: 7px 12px; font-size: 0.78rem; white-space: nowrap; }
   .l-nav-user-icon { display: inline-flex; align-items: center; justify-content: center; }
 }
 </style>

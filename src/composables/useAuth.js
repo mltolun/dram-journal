@@ -60,6 +60,11 @@ export function useAuth() {
     if (error) throw error
   }
 
+  async function resendConfirmation(email) {
+    const { error } = await sb.auth.resend({ type: 'signup', email })
+    if (error) throw error
+  }
+
   async function updatePassword(password) {
     const { error } = await sb.auth.updateUser({ password })
     if (error) throw error
@@ -74,5 +79,5 @@ export function useAuth() {
     return session
   }
 
-  return { currentUser, signIn, signUp, signOut, forgotPassword, updatePassword, getSession }
+  return { currentUser, signIn, signUp, signOut, forgotPassword, updatePassword, getSession, resendConfirmation }
 }

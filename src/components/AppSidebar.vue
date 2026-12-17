@@ -71,6 +71,16 @@
         <span class="sidebar-nav-label">{{ t.feed }}</span>
       </button>
 
+      <button
+        class="sidebar-nav-item"
+        :class="{ active: statsOpen }"
+        @click="statsOpen = true"
+        :aria-current="statsOpen ? 'page' : undefined"
+      >
+        <BarChart2Icon :size="15" aria-hidden="true" />
+        <span class="sidebar-nav-label">{{ t.statsTitle }}</span>
+      </button>
+
       <!-- Mobile-only "More" tab -->
       <button
         class="sidebar-nav-item sidebar-nav-item--more"
@@ -91,11 +101,6 @@
 
     <!-- ── Panel Links (desktop only) ─────────────────────────────────────── -->
     <div class="sidebar-panel-links">
-      <button class="sidebar-panel-item" @click="statsOpen = true" :aria-label="t.statsAndBadges">
-        <BarChart2Icon :size="14" aria-hidden="true" />
-        <span>{{ t.statsAndBadges }}</span>
-      </button>
-
       <button class="sidebar-panel-item" @click="subsOpen = true" :aria-label="t.friendsFollowers">
         <UserPlusIcon :size="14" aria-hidden="true" />
         <span>{{ t.friendsFollowers }}</span>
@@ -110,10 +115,6 @@
   <Teleport to="body">
     <transition name="more-pop">
       <div v-if="moreOpen" class="mobile-more-popover" ref="popoverEl" role="menu" :aria-label="t.moreOptions" :style="popoverStyle" @keydown="onPopoverKeydown">
-        <button class="mobile-more-item" role="menuitem" @click="statsOpen = true; moreOpen = false">
-          <BarChart2Icon :size="14" aria-hidden="true" />
-          <span>{{ t.statsAndBadges }}</span>
-        </button>
         <button class="mobile-more-item" role="menuitem" @click="subsOpen = true; moreOpen = false">
           <UserPlusIcon :size="14" aria-hidden="true" />
           <span>{{ t.friendsFollowers }}</span>
@@ -244,7 +245,7 @@ const nextBadgePct = computed(() => {
 /* ── Section label ── */
 .sidebar-section-label {
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.56rem;
+  font-size:0.75rem;
   font-weight: 600;
   letter-spacing: 0.12em;
   text-transform: uppercase;
@@ -267,14 +268,14 @@ const nextBadgePct = computed(() => {
 }
 .qs-icon { flex-shrink: 0; display: flex; align-items: center; color: var(--text-secondary); opacity: 0.7; }
 .qs-label {
-  font-size: 0.72rem;
+  font-size:0.75rem;
   color: var(--text-secondary);
   font-family: 'Inter', sans-serif;
   flex: 1;
 }
 .qs-value {
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.72rem;
+  font-size:0.75rem;
   font-weight: 500;
   color: var(--amber-light);
 }
@@ -295,7 +296,7 @@ const nextBadgePct = computed(() => {
 }
 .qs-complete {
   padding: 6px 18px;
-  font-size: 0.65rem;
+  font-size:0.75rem;
   color: var(--amber-light);
   font-family: 'JetBrains Mono', monospace;
   letter-spacing: 0.04em;
@@ -311,7 +312,7 @@ const nextBadgePct = computed(() => {
   border: none;
   color: var(--peat-light);
   font-family: 'Inter', sans-serif;
-  font-size: 0.67rem;
+  font-size:0.75rem;
   font-weight: 500;
   cursor: pointer;
   text-align: left;
@@ -399,7 +400,7 @@ const nextBadgePct = computed(() => {
   background: var(--amber);
   color: var(--on-amber);
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.52rem;
+  font-size:0.75rem;
   font-weight: 700;
   border-radius: 999px;
   padding: 1px 6px;
@@ -454,7 +455,7 @@ const nextBadgePct = computed(() => {
     gap: 3px;
     padding: 10px 4px;
     border-radius: 0;
-    font-size: 0.58rem;
+    font-size:0.75rem;
     justify-content: center;
     align-items: center;
   }
@@ -476,7 +477,7 @@ const nextBadgePct = computed(() => {
     background: var(--amber);
     color: var(--on-amber);
     font-family: 'JetBrains Mono', monospace;
-    font-size: 0.45rem;
+    font-size:0.75rem;
     font-weight: 700;
     border-radius: 999px;
     padding: 1px 4px;
@@ -543,7 +544,7 @@ const nextBadgePct = computed(() => {
     background: var(--amber);
     color: var(--on-amber);
     font-family: 'JetBrains Mono', monospace;
-    font-size: 0.5rem;
+    font-size:0.75rem;
     font-weight: 700;
     border-radius: 999px;
     padding: 1px 6px;

@@ -51,7 +51,8 @@
 </template>
 
 <script setup>
-import { ref, computed } from 'vue'
+import { ref, computed, watch } from 'vue'
+import { storage } from '../lib/storage.js'
 import { GlassWater as GlassWaterIcon, Star as StarIcon } from 'lucide-vue-next'
 import { useI18n } from '../composables/useI18n.js'
 
@@ -59,7 +60,8 @@ const props = defineProps({ entries: { type: Array, default: () => [] } })
 const emit = defineEmits(['open-entry'])
 const { t } = useI18n()
 
-const range   = ref('last_6')
+const range   = ref(['last_6', 'last_12', 'this_year'].includes(storage.get('dj_timeline_range')) ? storage.get('dj_timeline_range') : 'last_6')
+watch(range, (v) => storage.set('dj_timeline_range', v))
 
 const RANGES = computed(() => [
   { key: 'last_6',    label: t.value.timeline6m  },
@@ -144,7 +146,7 @@ function openEntry(w) {
   border: 0.5px solid var(--border);
   background: none;
   color: var(--text-secondary);
-  font-size: 0.7rem;
+  font-size:0.75rem;
   font-weight: 500;
   cursor: pointer;
   transition: all 0.15s;
@@ -200,7 +202,7 @@ function openEntry(w) {
 
 .tl-month-count {
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.6rem;
+  font-size:0.75rem;
   color: var(--peat-light);
 }
 
@@ -244,7 +246,7 @@ function openEntry(w) {
 .tl-img { width: 100%; height: 100%; object-fit: contain; }
 .tl-img-ph { font-size: 1.4rem; opacity: 0.2; }
 .tl-bottle-name {
-  font-size: 0.68rem;
+  font-size:0.75rem;
   font-weight: 600;
   color: var(--text-primary);
   line-height: 1.3;
@@ -261,6 +263,6 @@ function openEntry(w) {
   gap: 4px;
   margin-top: auto;
 }
-.tl-star { font-size: 0.6rem; color: var(--amber-light); font-weight: 500; display: flex; align-items: center; gap: 2px; }
-.tl-day  { font-size: 0.58rem; color: var(--peat-light); font-family: 'JetBrains Mono', monospace; }
+.tl-star { font-size:0.75rem; color: var(--amber-light); font-weight: 500; display: flex; align-items: center; gap: 2px; }
+.tl-day  { font-size:0.75rem; color: var(--peat-light); font-family: 'JetBrains Mono', monospace; }
 </style>

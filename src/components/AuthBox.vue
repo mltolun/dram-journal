@@ -14,7 +14,9 @@
     </div>
     <div class="form-row">
       <label for="auth-password">{{ t.password }}</label>
-      <input id="auth-password" type="password" v-model="password" placeholder="········" :autocomplete="tab === 'login' ? 'current-password' : 'new-password'" @keydown.enter="submit">
+      <input id="auth-password" :type="showPassword ? 'text' : 'password'" v-model="password" placeholder="········" :autocomplete="tab === 'login' ? 'current-password' : 'new-password'" @keydown.enter="submit">
+      <button type="button" class="pwd-toggle" @click="showPassword = !showPassword" :aria-pressed="showPassword">{{ showPassword ? t.hidePassword : t.showPassword }}</button>
+      <p v-if="tab === 'register'" class="pwd-hint">{{ t.passwordHint(MIN_PASSWORD_LENGTH) }}</p>
     </div>
     <div v-if="tab === 'register'" class="form-row">
       <label for="auth-password2">{{ t.confirmPassword }}</label>
@@ -24,6 +26,8 @@
       {{ loading ? (tab === 'login' ? t.signingIn : t.creatingAccount) : (tab === 'login' ? t.signIn : t.createAccount) }}
     </button>
     <button v-if="tab === 'login'" type="button" class="forgot-link" @click="forgot">{{ t.forgotPassword }}</button>
+    <button v-if="showResend" type="button" class="forgot-link" @click="resend">{{ t.resendConfirmation }}</button>
+    <RouterLink to="/" class="forgot-link" style="text-decoration:none;">{{ t.backToJournalBtn }}</RouterLink>
   </div>
 </template>
 
@@ -32,11 +36,12 @@ import { ref } from 'vue'
 import { useAuth } from '../composables/useAuth.js'
 import { useWhiskies } from '../composables/useWhiskies.js'
 import { MIN_PASSWORD_LENGTH } from '../lib/constants.js'
+import { track } from '../lib/analytics.js'
 import { useI18n } from '../composables/useI18n.js'
 
 const props = defineProps({ initialTab: { type: String, default: 'login' } })
 
-const { signIn, signUp, forgotPassword } = useAuth()
+const { signIn, signUp, forgotPassword, resendConfirmation } = useAuth()
 const { loadWhiskies } = useWhiskies()
 const { t } = useI18n()
 
@@ -45,6 +50,8 @@ const email     = ref('')
 const password  = ref('')
 const password2 = ref('')
 const loading   = ref(false)
+const showPassword = ref(false)
+const showResend = ref(false)
 const error     = ref('')
 const success   = ref('')
 
@@ -70,6 +77,7 @@ async function submit() {
   loading.value = true
   try {
     if (tab.value === 'login') {
+      track('auth_submit', { tab: 'login', result: 'attempt' })
       await signIn(email.value, password.value)
       await loadWhiskies()
     } else {
@@ -79,6 +87,8 @@ async function submit() {
       } else {
         // Email confirmation required — guide the user to their inbox, then to login
         success.value = t.value.accountCreated
+        showResend.value = true
+        track('email_confirm_required', {})
         password.value = ''
         password2.value = ''
         tab.value = 'login'
@@ -86,8 +96,22 @@ async function submit() {
     }
   } catch (e) {
     error.value = friendlyAuthError(e)
+    if (String(e?.message || '').toLowerCase().includes('email not confirmed')) showResend.value = true
+    track('auth_submit', { tab: tab.value, result: 'error' })
   } finally {
     loading.value = false
+  }
+}
+
+async function resend() {
+  if (!email.value) { error.value = t.value.enterEmailFirst; return }
+  error.value = ''
+  try {
+    await resendConfirmation(email.value)
+    success.value = t.value.confirmationResent
+    track('confirmation_resent', {})
+  } catch (e) {
+    error.value = friendlyAuthError(e)
   }
 }
 
@@ -102,3 +126,8 @@ async function forgot() {
   }
 }
 </script>
+
+<style scoped>
+.pwd-toggle { margin-top: 6px; background: none; border: none; color: var(--amber-light); font-family: 'Inter', sans-serif; font-size:0.75rem; cursor: pointer; padding: 2px 0; }
+.pwd-hint { margin-top: 4px; font-size:0.75rem; color: var(--peat-light); }
+</style>

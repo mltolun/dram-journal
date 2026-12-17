@@ -188,7 +188,7 @@ function onCapturedPhoto(file) {
   border-radius: 50%;
   width: 32px;
   height: 32px;
-  font-size: 0.7rem;
+  font-size:0.75rem;
   cursor: pointer;
   display: flex;
   align-items: center;
@@ -210,7 +210,7 @@ function onCapturedPhoto(file) {
   border: 0.5px solid var(--border);
   border-radius: 6px;
   color: var(--text-secondary);
-  font-size: 0.7rem;
+  font-size:0.75rem;
   font-family: 'Inter', sans-serif;
   padding: 4px 10px;
   cursor: pointer;
@@ -218,7 +218,7 @@ function onCapturedPhoto(file) {
 }
 .photo-replace:hover { border-color: var(--border-hi); color: var(--text-primary); }
 .photo-upload-hint {
-  font-size: 0.68rem;
+  font-size:0.75rem;
   color: var(--peat-light);
   margin-top: 6px;
 }

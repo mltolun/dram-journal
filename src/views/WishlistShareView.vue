@@ -16,7 +16,7 @@
       <div class="share-brand">The <span>Dram</span> Journal</div>
       <div class="share-whisky-name" style="font-size:1.6rem;"><SparklesIcon :size="18" style="display:inline;vertical-align:middle;margin-right:6px;" />{{ t.wishlist }}</div>
       <div class="share-meta" style="margin-top:0.5rem;">
-        <span style="font-family:'JetBrains Mono',monospace;font-size:0.6rem;color:var(--peat-light);letter-spacing:0.1em;text-transform:uppercase;">
+        <span style="font-family:'JetBrains Mono',monospace;font-size:0.75rem;color:var(--peat-light);letter-spacing:0.1em;text-transform:uppercase;">
           {{ items.length }} {{ items.length === 1 ? t.bottle : t.bottles }}
           · {{ t.shared }} {{ sharedDate }}
         </span>
@@ -33,6 +33,11 @@
             <div class="wl-name">{{ item.name }}</div>
             <div v-if="item.age" class="wl-age">{{ item.age }}</div>
             <div v-if="item.notes" class="wl-notes">{{ item.notes }}</div>
+          </div>
+          <div v-if="!currentUser" class="wl-card-action">
+            <button class="wcard-btn" :disabled="guestSavedIds.has(item.id)" @click="guestSaveOne(item)">
+              {{ guestSavedIds.has(item.id) ? t.guestSaved : t.addToMyWishlistOne }}
+            </button>
           </div>
           <div v-if="currentUser" class="wl-card-action">
             <button
@@ -52,7 +57,10 @@
       <button v-if="currentUser" class="btn-t btn-primary" :disabled="importing" @click="doImportAll">
         {{ importing ? t.importing : t.addAllTo(items.length) }}
       </button>
-      <RouterLink v-else to="/" class="btn-t btn-outline" style="text-decoration:none;">{{ t.signInToImport }}</RouterLink>
+      <template v-else>
+        <button class="btn-t btn-primary" :disabled="guestSavedAll" @click="guestSaveAll">{{ guestSavedAll ? t.guestSaved : t.addAllTo(items.length) }}</button>
+        <RouterLink :to="{ path: '/app', query: { auth: 'register', returnTo: route.fullPath } }" class="btn-t btn-outline" style="text-decoration:none;">{{ t.signInToImport }}</RouterLink>
+      </template>
       <RouterLink to="/" class="btn-t btn-outline" style="text-decoration:none;">{{ t.backToJournalBtn }}</RouterLink>
     </div>
   </div>
@@ -69,6 +77,8 @@ import { useToast } from '../composables/useToast.js'
 import { useI18n } from '../composables/useI18n.js'
 import { pickImportFields, sanitizePhoto } from '../lib/shareImport.js'
 import { useNoindex } from '../composables/useNoindex.js'
+import { guestAdd } from '../lib/guestWishlist.js'
+import { track } from '../lib/analytics.js'
 
 const route = useRoute()
 const router = useRouter()
@@ -83,6 +93,8 @@ const loadError = ref(false)
 const importing = ref(false)
 const importingId = ref(null)
 const importedIds = ref(new Set())
+const guestSavedIds = ref(new Set())
+const guestSavedAll = ref(false)
 const sharedAt = ref(null)
 
 useNoindex()
@@ -114,12 +126,27 @@ async function load() {
   }
 }
 
+function guestSaveOne(item) {
+  guestAdd(pickImportFields(item))
+  guestSavedIds.value = new Set([...guestSavedIds.value, item.id])
+  track('guest_saved', { via: 'wishlist_item' })
+  toast(t.value.guestSaved)
+}
+function guestSaveAll() {
+  if (guestSavedAll.value) return
+  for (const item of items.value) guestAdd(pickImportFields(item))
+  guestSavedAll.value = true
+  track('guest_saved', { via: 'wishlist_all', count: items.value.length })
+  toast(t.value.guestSaved)
+}
+
 async function doImportOne(item) {
   if (!currentUser.value || importedIds.value.has(item.id) || importingId.value) return
   importingId.value = item.id
   const fields = pickImportFields(item)
   try {
     await insertWhisky({ id: Date.now(), ...fields, list: 'wishlist' })
+    track('share_imported', { via: 'wishlist_item' })
     importedIds.value = new Set([...importedIds.value, item.id])
     toast(t.value.addedToWishlist(item.name))
   } catch (e) {
@@ -152,7 +179,7 @@ async function doImportAll() {
     toast(t.value.addedXofY(added, items.value.length))
   } else {
     toast(t.value.addedAllToWishlist(added))
-    router.push({ path: '/', query: { list: 'wishlist' } })
+    router.push({ path: '/app', query: { tab: 'wishlist' } })
   }
 }
 </script>
@@ -188,7 +215,7 @@ async function doImportAll() {
 }
 .wl-distillery {
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.56rem;
+  font-size:0.75rem;
   color: var(--peat-light);
   text-transform: uppercase;
   letter-spacing: 0.08em;
@@ -203,7 +230,7 @@ async function doImportAll() {
 }
 .wl-age {
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.56rem;
+  font-size:0.75rem;
   color: var(--peat-light);
 }
 .wl-notes {
@@ -234,7 +261,7 @@ async function doImportAll() {
 
 .share-back-link {
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.6rem;
+  font-size:0.75rem;
   color: var(--amber-light);
   margin-top: 0.5rem;
 }

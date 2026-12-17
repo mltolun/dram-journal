@@ -122,7 +122,7 @@ function copy() {
   text-align: center;
   padding: 1.5rem 0;
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.65rem;
+  font-size:0.75rem;
   color: var(--peat-light);
 }
 .ws-count {

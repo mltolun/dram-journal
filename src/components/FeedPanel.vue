@@ -19,6 +19,7 @@
       <div class="feed-empty-icon"><EyeIcon :size="40" /></div>
       <div class="feed-empty-text">{{ t.feedNoFollows }}</div>
       <div class="feed-empty-sub">{{ t.feedNoFollowsSub }}</div>
+      <button class="feed-refresh-btn" @click="openSubs">{{ t.friendsFollowers }}</button>
     </div>
 
     <!-- Has follows but no activity at all -->
@@ -36,6 +37,10 @@
 
     <!-- Feed list: mixed social + editorial, newest first -->
     <template v-else>
+      <div class="feed-toolbar">
+        <button type="button" class="feed-refresh-btn" @click="openSubs">{{ t.friendsFollowers }}</button>
+        <button type="button" class="feed-refresh-btn" @click="loadFeed">{{ t.feedRefresh }}</button>
+      </div>
       <div class="feed-list">
 
         <!-- Hint bar when user has no follows but editorial exists -->
@@ -106,6 +111,9 @@
               <div v-if="flavorTags(item).length" class="feed-card-tags">
                 <span v-for="tag in flavorTags(item)" :key="tag" class="feed-card-tag">{{ tag }}</span>
               </div>
+              <button type="button" class="feed-save-btn" :disabled="savedKeys.has(saveKey(item))" @click="saveToWishlist(item)">
+                {{ savedKeys.has(saveKey(item)) ? t.added : t.addToMyWishlist }}
+              </button>
             </div>
           </div>
 
@@ -120,15 +128,47 @@
 </template>
 
 <script setup>
-import { computed, onMounted } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { GlassWater as GlassWaterIcon, Eye as EyeIcon, Star as StarIcon, Newspaper as NewsIcon, Calendar as CalendarIcon, Trophy as TrophyIcon, Megaphone as MegaphoneIcon } from 'lucide-vue-next'
 import { useFeed } from '../composables/useFeed.js'
 import { myFollowing } from '../composables/useSubscriptions.js'
 import { useI18n } from '../composables/useI18n.js'
 import { searchQuery } from '../composables/useSearch.js'
+import { useWhiskies } from '../composables/useWhiskies.js'
+import { useToast } from '../composables/useToast.js'
+import { subsOpen } from '../composables/usePanels.js'
+import { track } from '../lib/analytics.js'
+import { ATTRS, DEFAULTS } from '../lib/constants.js'
 
 const { feedItems, feedLoading, feedError, displayNames, loadFeed } = useFeed()
 const { t, locale } = useI18n()
+const { insertWhisky } = useWhiskies()
+const { toast } = useToast()
+const savedKeys = ref(new Set())
+function openSubs() { subsOpen.value = true }
+function saveKey(item) { return `${(item.whisky_name || '').toLowerCase().trim()}|${(item.whisky_distillery || '').toLowerCase().trim()}` }
+async function saveToWishlist(item) {
+  const key = saveKey(item)
+  if (savedKeys.value.has(key)) return
+  try {
+    await insertWhisky({
+      id: Date.now(),
+      name: item.whisky_name || '', distillery: item.whisky_distillery || '',
+      origin: item.origin || '', type: item.whisky_type || item.type || 'other',
+      age: item.age || '', price: item.price || '',
+      nose: item.nose || '', palate: item.palate || '', notes: item.notes || '',
+      rating: item.rating || 0, photo_url: item.photo_url || null, catalogue_id: item.catalogue_id || null,
+      list: 'wishlist',
+      ...Object.fromEntries(ATTRS.map(a => [a, item[a] ?? DEFAULTS[a]])),
+    })
+    savedKeys.value = new Set([...savedKeys.value, key])
+    track('feed_saved', {})
+    toast(t.value.whiskyAdded(item.whisky_name))
+  } catch (e) {
+    console.error('feed save failed:', e)
+    toast('⚠ ' + (e?.code === 'already-exists' ? t.value.alreadyInCollection : t.value.actionFailed))
+  }
+}
 
 function displayName(userId) {
   return displayNames.value.get(userId) || userId.slice(0, 8)
@@ -200,6 +240,9 @@ onMounted(loadFeed)
 </script>
 
 <style scoped>
+.feed-toolbar { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+.feed-save-btn { margin-top: 10px; align-self: flex-start; padding: 7px 14px; border-radius: 999px; border: 0.5px solid var(--amber); background: rgba(200,130,42,0.12); color: var(--amber-light); font: inherit; font-size: 0.75rem; font-weight: 600; cursor: pointer; }
+.feed-save-btn:disabled { opacity: 0.55; cursor: default; }
 .feed-panel {
   padding: 20px 16px;
   max-width: 640px;
@@ -250,7 +293,7 @@ onMounted(loadFeed)
 
 .feed-empty-sub {
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.62rem;
+  font-size:0.75rem;
   color: var(--peat-light, #8A7060);
   line-height: 1.5;
 }
@@ -279,7 +322,7 @@ onMounted(loadFeed)
   align-items: center;
   justify-content: center;
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.7rem;
+  font-size:0.75rem;
   font-weight: 600;
   color: var(--amber-light, #E8A84C);
   flex-shrink: 0;
@@ -295,7 +338,7 @@ onMounted(loadFeed)
 
 .feed-group-count {
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.55rem;
+  font-size:0.75rem;
   letter-spacing: 0.06em;
   color: var(--peat-light, #8A7060);
 }
@@ -375,7 +418,7 @@ onMounted(loadFeed)
   align-items: center;
   justify-content: center;
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.62rem;
+  font-size:0.75rem;
   font-weight: 600;
   color: var(--amber-light, #E8A84C);
   flex-shrink: 0;
@@ -401,7 +444,7 @@ onMounted(loadFeed)
 
 .feed-card-time {
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.57rem;
+  font-size:0.75rem;
   color: var(--peat-light, #8A7060);
   letter-spacing: 0.04em;
 }
@@ -426,7 +469,7 @@ onMounted(loadFeed)
 
 .feed-card-verb {
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.61rem;
+  font-size:0.75rem;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--amber-light, #E8A84C);
@@ -454,7 +497,7 @@ onMounted(loadFeed)
 /* Tasting quote */
 .feed-card-quote {
   font-family: 'Inter', sans-serif;
-  font-size: 0.74rem;
+  font-size:0.75rem;
   color: var(--text-secondary, #C0A882);
   line-height: 1.55;
   border-left: 2px solid rgba(200, 130, 42, 0.35);
@@ -476,7 +519,7 @@ onMounted(loadFeed)
 
 .feed-card-tag {
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.55rem;
+  font-size:0.75rem;
   letter-spacing: 0.06em;
   color: var(--amber, #A8620A);
   background: rgba(200, 130, 42, 0.1);
@@ -498,7 +541,7 @@ onMounted(loadFeed)
 /* ── Timestamp (kept for editorial use) ── */
 .feed-time {
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.58rem;
+  font-size:0.75rem;
   color: var(--peat-light, #8A7060);
   letter-spacing: 0.04em;
 }
@@ -515,7 +558,7 @@ onMounted(loadFeed)
   border: 0.5px solid var(--border-hi, rgba(200, 130, 42, 0.3));
   color: var(--peat-light, #8A7060);
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.6rem;
+  font-size:0.75rem;
   letter-spacing: 0.12em;
   text-transform: uppercase;
   padding: 6px 14px;
@@ -541,7 +584,7 @@ onMounted(loadFeed)
   background: rgba(200, 130, 42, 0.06);
   border: 0.5px solid var(--border, rgba(200, 130, 42, 0.15));
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.6rem;
+  font-size:0.75rem;
   color: var(--peat-light, #8A7060);
   letter-spacing: 0.04em;
 }
@@ -613,7 +656,7 @@ onMounted(loadFeed)
 
 .feed-editorial-type {
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.55rem;
+  font-size:0.75rem;
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--amber, #A8620A);
@@ -629,7 +672,7 @@ onMounted(loadFeed)
 
 .feed-editorial-source {
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.58rem;
+  font-size:0.75rem;
   color: var(--peat-light, #8A7060);
 }
 
@@ -663,7 +706,7 @@ onMounted(loadFeed)
 
 .feed-editorial-event-info {
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.6rem;
+  font-size:0.75rem;
   color: var(--info);
   letter-spacing: 0.04em;
 }

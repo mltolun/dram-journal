@@ -8,14 +8,9 @@
       trash: isTrash,
     }"
     :style="selectColor ? `border-color:${selectColor}` : ''"
-    :tabindex="isTrash ? -1 : 0"
-    :role="isTrash ? undefined : 'button'"
-    :aria-disabled="isTrash || undefined"
     @click="isTrash ? null : $emit('view', whisky)"
-    @keydown.enter.prevent="isTrash ? null : $emit('view', whisky)"
-    @keydown.space.prevent="isTrash ? null : $emit('view', whisky)"
    >
-     <div v-if="!isWishlist && !isTrash" class="sel-ring" :style="selectColor ? `background:${selectColor};border-color:${selectColor}` : ''"></div>
+     <div v-if="!isWishlist && !isTrash" class="sel-ring" :style="selectColor ? `background:${selectColor};border-color:${selectColor}` : ''"><span v-if="selectColor" class="sel-check" aria-hidden="true">✓</span></div>
 
     <img class="wcard-photo" :src="cardImage" :alt="whisky.name" loading="lazy">
 
@@ -33,7 +28,7 @@
         </span>
       </div>
       <div class="wcard-distillery">{{ whisky.distillery || '—' }}</div>
-      <div class="wcard-name">{{ whisky.name }}</div>
+      <button type="button" class="wcard-name-btn" @click.stop="isTrash ? null : $emit('view', whisky)" :aria-label="`${t.viewDram}: ${whisky.name}`">{{ whisky.name }}</button>
       <div class="wcard-age">{{ whisky.age ? whisky.age + ' yo' : 'NAS' }}{{ whisky.abv ? ' · ' + whisky.abv + ' abv' : '' }}</div>
       <!-- Flavour bars for journal and wishlist entries -->
       <div v-if="!isTrash" class="wcard-bars">
@@ -49,19 +44,19 @@
 
     <div class="wcard-actions">
       <template v-if="isTrash">
-        <button class="wcard-btn restore" @click.stop="$emit('restore')" :aria-label="t.trashRestore" :data-tooltip="t.trashRestore"><RotateCcwIcon :size="11" aria-hidden="true" /></button>
-        <button class="wcard-btn del" @click.stop="$emit('delete')" :aria-label="t.trashDeleteNow" :data-tooltip="t.trashDeleteNow"><Trash2Icon :size="11" aria-hidden="true" /></button>
+        <button class="wcard-btn restore" @click.stop="$emit('restore')" :aria-label="t.trashRestore" :data-tooltip="t.trashRestore"><RotateCcwIcon :size="11" aria-hidden="true" /> {{ t.trashRestore }}</button>
+        <button class="wcard-btn del" @click.stop="$emit('delete')" :aria-label="t.deletePermanently" :data-tooltip="t.deletePermanently"><Trash2Icon :size="11" aria-hidden="true" /> {{ t.trashDeleteNow }}</button>
       </template>
       <template v-else-if="isWishlist">
-        <button class="wcard-btn" @click.stop="$emit('share')" :aria-label="t.share" :data-tooltip="t.share"><Share2Icon :size="11" aria-hidden="true" /></button>
-        <button class="wcard-btn" @click.stop="$emit('move')" :aria-label="t.moveToJournal" :data-tooltip="t.moveToJournal"><ArrowUpIcon :size="11" aria-hidden="true" /></button>
-        <button class="wcard-btn del" @click.stop="$emit('delete')" :aria-label="t.trashDeleteNow" :data-tooltip="t.trashDeleteNow"><Trash2Icon :size="11" aria-hidden="true" /></button>
+        <button class="wcard-btn" @click.stop="$emit('share')" :aria-label="t.share" :data-tooltip="t.share"><Share2Icon :size="11" aria-hidden="true" /> {{ t.share }}</button>
+        <button class="wcard-btn" @click.stop="$emit('move')" :aria-label="t.moveToJournal" :data-tooltip="t.moveToJournal"><ArrowUpIcon :size="11" aria-hidden="true" /> {{ t.moveToJournal }}</button>
+        <button class="wcard-btn del" @click.stop="$emit('delete')" :aria-label="t.deletePermanently" :data-tooltip="t.deletePermanently"><Trash2Icon :size="11" aria-hidden="true" /> {{ t.trashDeleteNow }}</button>
       </template>
       <template v-else>
-        <button class="wcard-btn" @click.stop="$emit('dram')" :aria-label="t.logAnotherDramShort" :data-tooltip="t.logAnotherDramShort"><PlusIcon :size="11" aria-hidden="true" /></button>
-        <button class="wcard-btn" @click.stop="$emit('share')" :aria-label="t.share" :data-tooltip="t.share"><Share2Icon :size="11" aria-hidden="true" /></button>
-        <button class="wcard-btn" :class="{ 'compare-active': selected }" @click.stop="$emit('toggle')" :aria-label="t.compare" :data-tooltip="t.compare" :aria-pressed="selected"><Columns2Icon :size="11" aria-hidden="true" /></button>
-        <button class="wcard-btn del" @click.stop="$emit('delete')" :aria-label="t.trashDeleteNow" :data-tooltip="t.trashDeleteNow"><Trash2Icon :size="11" aria-hidden="true" /></button>
+        <button class="wcard-btn" @click.stop="$emit('dram')" :aria-label="t.logAnotherDramShort" :data-tooltip="t.logAnotherDramShort"><PlusIcon :size="11" aria-hidden="true" /> {{ t.logAnotherDramShort }}</button>
+        <button class="wcard-btn" @click.stop="$emit('share')" :aria-label="t.share" :data-tooltip="t.share"><Share2Icon :size="11" aria-hidden="true" /> {{ t.share }}</button>
+        <button class="wcard-btn" :class="{ 'compare-active': selected }" @click.stop="$emit('toggle')" :aria-label="t.compare" :data-tooltip="t.compare" :aria-pressed="selected"><Columns2Icon :size="11" aria-hidden="true" /> {{ t.compare }}</button>
+        <button class="wcard-btn del" @click.stop="$emit('delete')" :aria-label="t.moveToTrashBtn" :data-tooltip="t.moveToTrashBtn"><Trash2Icon :size="11" aria-hidden="true" /> {{ t.trashSection }}</button>
       </template>
     </div>
   </div>
@@ -72,17 +67,12 @@
     class="wcard-row"
     :class="{ selected, trash: isTrash }"
     :style="selectColor ? `border-left-color:${selectColor}` : ''"
-    :tabindex="isTrash ? -1 : 0"
-    :role="isTrash ? undefined : 'button'"
-    :aria-disabled="isTrash || undefined"
     @click="isTrash ? null : $emit('view', whisky)"
-    @keydown.enter.prevent="isTrash ? null : $emit('view', whisky)"
-    @keydown.space.prevent="isTrash ? null : $emit('view', whisky)"
    >
      <span class="wcard-type wcard-row-type" :class="`type-${whisky.type}`">{{ t.types[whisky.type] }}</span>
 
     <div class="wcard-row-info">
-      <span class="wcard-row-name">{{ whisky.name }}</span>
+      <button type="button" class="wcard-row-name wcard-name-btn" @click.stop="isTrash ? null : $emit('view', whisky)" :aria-label="`${t.viewDram}: ${whisky.name}`">{{ whisky.name }}</button>
       <span class="wcard-row-meta">{{ whisky.distillery || '—' }} · {{ whisky.age ? whisky.age + ' yo' : 'NAS' }}{{ whisky.abv ? ' · ' + whisky.abv : '' }}</span>
     </div>
 
@@ -142,7 +132,7 @@ const dramCount   = computed(() => {
 }
 .wcard-rating-pill {
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.62rem;
+  font-size:0.75rem;
   font-weight: 500;
   color: var(--amber-light);
   display: flex;
@@ -153,7 +143,7 @@ const dramCount   = computed(() => {
 }
 .wcard-dram-pill {
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.62rem;
+  font-size:0.75rem;
   font-weight: 500;
   color: var(--amber-light);
   display: flex;
@@ -164,7 +154,7 @@ const dramCount   = computed(() => {
 }
 .wcard-trash-pill {
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.6rem;
+  font-size:0.75rem;
   font-weight: 500;
   color: var(--peat-light);
   opacity: 0.7;
@@ -220,6 +210,14 @@ const dramCount   = computed(() => {
   color: var(--success-soft);
 }
 
+.wcard-name-btn {
+  background: none; border: none; padding: 0; margin: 0; font: inherit; color: inherit;
+  text-align: left; cursor: pointer; max-width: 100%;
+}
+.wcard-name-btn:focus-visible { outline: 2px solid var(--amber-light); outline-offset: 2px; }
+.sel-ring { display: flex; align-items: center; justify-content: center; }
+.sel-ring .sel-check { position: static; font-size:12px; font-weight: 800; color: #fff; line-height: 1; }
+
 /* Larger touch targets on coarse pointers */
 @media (pointer: coarse) {
   .wcard-btn { min-height: 40px; }
@@ -257,6 +255,7 @@ const dramCount   = computed(() => {
   gap: 2px;
 }
 .wcard-row-name {
+  text-align: left;
   font-size: 0.85rem;
   font-weight: 600;
   color: var(--text-primary);
@@ -266,7 +265,7 @@ const dramCount   = computed(() => {
   letter-spacing: -0.01em;
 }
 .wcard-row-meta {
-  font-size: 0.68rem;
+  font-size:0.75rem;
   color: var(--peat-light);
   font-family: 'JetBrains Mono', monospace;
   white-space: nowrap;
@@ -275,7 +274,7 @@ const dramCount   = computed(() => {
 }
 .wcard-row-rating {
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.68rem;
+  font-size:0.75rem;
   font-weight: 500;
   color: var(--amber-light);
   display: flex;
@@ -285,7 +284,7 @@ const dramCount   = computed(() => {
 }
 .wcard-row-dram {
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.68rem;
+  font-size:0.75rem;
   font-weight: 500;
   color: var(--amber-light);
   display: flex;

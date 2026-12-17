@@ -136,11 +136,11 @@ function textAnchor(angleDeg) {
 
 .wheel-label {
   font-family: 'JetBrains Mono', monospace;
-  font-size: 9px;
+  font-size:12px;
   fill: var(--text-secondary);
   letter-spacing: 0.03em;
 }
 @media (max-width: 480px) {
-  .wheel-label { font-size: 10px; }
+  .wheel-label { font-size:12px; }
 }
 </style>

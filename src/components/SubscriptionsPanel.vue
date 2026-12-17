@@ -85,12 +85,14 @@ import {
 import { useI18n } from '../composables/useI18n.js'
 import { useDialog } from '../composables/useDialog.js'
 import { useToast } from '../composables/useToast.js'
+import { useConfirm } from '../composables/useConfirm.js'
 
 const emit = defineEmits(['close'])
 
 const { loadSubscriptions, requestFollowByEmail, acceptRequest, removeSubscription } = useSubscriptions()
 const { t } = useI18n()
 const { toast } = useToast()
+const { confirmAction } = useConfirm()
 
 const rootEl = ref(null)
 useDialog(rootEl, { onClose: () => emit('close') })
@@ -150,7 +152,7 @@ async function doAccept(id, requesterEmail) {
 }
 
 async function doDecline(id) {
-  if (!window.confirm(t.value.confirmDecline)) return
+  if (!(await confirmAction({ message: t.value.confirmDecline, confirmLabel: t.value.decline, danger: true }))) return
   actioning.value = id
   try {
     await removeSubscription(id)
@@ -164,7 +166,7 @@ async function doDecline(id) {
 }
 
 async function confirmRemove(id, kind) {
-  if (!window.confirm(kind === 'unfollow' ? t.value.confirmUnfollow : t.value.confirmRemoveFollower)) return
+  if (!(await confirmAction({ message: kind === 'unfollow' ? t.value.confirmUnfollow : t.value.confirmRemoveFollower, confirmLabel: t.value.confirm, danger: kind !== 'unfollow' }))) return
   try {
     await removeSubscription(id)
     toast(t.value.removed)
@@ -251,7 +253,7 @@ async function confirmRemove(id, kind) {
 .subs-section-icon { display:inline; vertical-align:middle; margin-right:4px; }
 .subs-section-label {
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.6rem;
+  font-size:0.75rem;
   letter-spacing: 0.18em;
   text-transform: uppercase;
   color: var(--amber);
@@ -271,7 +273,7 @@ async function confirmRemove(id, kind) {
   border-radius: 8px;
   padding: 9px 12px;
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.72rem;
+  font-size:0.75rem;
   color: var(--text-primary, #F8F4EE);
   outline: none;
   transition: border-color 0.2s;
@@ -286,7 +288,7 @@ async function confirmRemove(id, kind) {
   border-radius: 8px;
   padding: 9px 16px;
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.65rem;
+  font-size:0.75rem;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   cursor: pointer;
@@ -296,8 +298,8 @@ async function confirmRemove(id, kind) {
 .follow-btn:disabled { opacity: 0.5; cursor: default; }
 .follow-btn:not(:disabled):hover { opacity: 0.85; }
 
-.follow-error   { font-family: 'JetBrains Mono', monospace; font-size: 0.65rem; color: var(--danger); margin-top: 8px; }
-.follow-success { font-family: 'JetBrains Mono', monospace; font-size: 0.65rem; color: var(--success); margin-top: 8px; }
+.follow-error   { font-family: 'JetBrains Mono', monospace; font-size:0.75rem; color: var(--danger); margin-top: 8px; }
+.follow-success { font-family: 'JetBrains Mono', monospace; font-size:0.75rem; color: var(--success); margin-top: 8px; }
 
 /* Rows */
 .sub-row {
@@ -312,7 +314,7 @@ async function confirmRemove(id, kind) {
 
 .sub-email {
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.72rem;
+  font-size:0.75rem;
   color: var(--text-secondary, #C0A882);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -321,7 +323,7 @@ async function confirmRemove(id, kind) {
 
 .sub-empty {
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.68rem;
+  font-size:0.75rem;
   color: var(--peat-light);
   font-style: italic;
 }
@@ -330,7 +332,7 @@ async function confirmRemove(id, kind) {
 
 .sub-btn {
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.6rem;
+  font-size:0.75rem;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   border: 0.5px solid;
@@ -349,7 +351,7 @@ async function confirmRemove(id, kind) {
 .subs-footer {
   padding: 16px 24px;
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.6rem;
+  font-size:0.75rem;
   color: var(--peat-light);
   line-height: 1.5;
   text-align: center;

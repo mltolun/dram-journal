@@ -32,7 +32,7 @@
                       @click="dramForm.rating = dramForm.rating === n ? 0 : n"
                       :aria-label="t.rateN(n)"
                       :aria-pressed="dramForm.rating === n"
-                      :title="`${n} star${n > 1 ? 's' : ''}`"
+                      :title="t.rateN(n)"
                     ><StarIcon :size="18" /></button>
                     <button v-if="dramForm.rating" type="button" class="star-clear" :aria-label="t.clearRating" @click="dramForm.rating = 0"><XIcon :size="11" /></button>
                   </div>
@@ -232,7 +232,7 @@
                     @click="dramForm.rating = dramForm.rating === n ? 0 : n"
                     :aria-label="t.rateN(n)"
                     :aria-pressed="dramForm.rating === n"
-                    :title="`${n} star${n > 1 ? 's' : ''}`"
+                    :title="t.rateN(n)"
                   ><StarIcon :size="14" /></button>
                   <button v-if="dramForm.rating" type="button" class="star-clear" :aria-label="t.clearRating" @click="dramForm.rating = 0"><XIcon :size="10" /></button>
                 </div>
@@ -347,7 +347,7 @@
 
       <!-- ── CATALOGUE SEARCH STEP (new journal entry only) ── -->
       <template v-else-if="!editing && !cataloguePicked && !manualMode">
-        <CatalogueSearch @pick="onCataloguePick" @manual="manualMode = true" />
+        <CatalogueSearch @pick="onCataloguePick" @manual="onManualMode" />
       </template>
 
       <!-- Loading catalogue entry for existing record -->
@@ -358,8 +358,14 @@
       <!-- ── ADD / EDIT MODE ── -->
       <template v-else>
         <div v-if="!cataloguePicked" class="form-row">
-          <label for="wm-name">{{ t.name }}</label>
-          <input id="wm-name" type="text" v-model="form.name" :placeholder="t.namePlaceholder">
+          <label for="wm-name">{{ t.name }} <span class="required-mark" aria-hidden="true">*</span></label>
+          <input id="wm-name" type="text" v-model="form.name" :placeholder="t.namePlaceholder" :aria-invalid="!!nameError" aria-describedby="wm-name-error" @input="nameError = ''">
+          <p v-if="nameError" id="wm-name-error" class="field-error" role="alert">{{ nameError }}</p>
+        </div>
+
+        <div v-if="!cataloguePicked" class="form-row">
+          <label for="wm-distillery">{{ t.distillery }}</label>
+          <input id="wm-distillery" type="text" v-model="form.distillery" :placeholder="t.distilleryPlaceholder" autocomplete="organization">
         </div>
 
         <div v-if="isJournal && !cataloguePicked" class="form-row">
@@ -377,7 +383,7 @@
             <label for="wm-origin">
               {{ t.country }}
               <span v-if="cataloguePicked && form.origin !== (cataloguePicked.country || '')" class="override-badge">
-                yours · <button type="button" class="reset-btn" :aria-label="t.resetToCatalogue" @click="form.origin = cataloguePicked.country || ''">↺</button>
+                {{ t.yourValue }} · <button type="button" class="reset-btn" :aria-label="t.resetToCatalogue" @click="form.origin = cataloguePicked.country || ''">↺</button>
               </span>
             </label>
             <input id="wm-origin" type="text" v-model="form.origin" :placeholder="t.countryPlaceholder">
@@ -386,7 +392,7 @@
             <label for="wm-region">
               {{ t.region }}
               <span v-if="cataloguePicked && form.region !== (cataloguePicked.region || '')" class="override-badge">
-                yours · <button type="button" class="reset-btn" :aria-label="t.resetToCatalogue" @click="form.region = cataloguePicked.region || ''">↺</button>
+                {{ t.yourValue }} · <button type="button" class="reset-btn" :aria-label="t.resetToCatalogue" @click="form.region = cataloguePicked.region || ''">↺</button>
               </span>
             </label>
             <Autocomplete id="wm-region" v-model="form.region" category="origin" :placeholder="t.regionPlaceholder" />
@@ -395,7 +401,7 @@
             <label for="wm-age">
               {{ t.ageMaturation }}
               <span v-if="cataloguePicked && form.age !== (cataloguePicked.age || '')" class="override-badge">
-                yours · <button type="button" class="reset-btn" :aria-label="t.resetToCatalogue" @click="form.age = cataloguePicked.age || ''">↺</button>
+                {{ t.yourValue }} · <button type="button" class="reset-btn" :aria-label="t.resetToCatalogue" @click="form.age = cataloguePicked.age || ''">↺</button>
               </span>
             </label>
             <input id="wm-age" type="text" v-model="form.age" :placeholder="t.agePlaceholder">
@@ -417,10 +423,14 @@
             <label for="wm-price">
               {{ t.price }}
               <span v-if="cataloguePicked && form.price !== (cataloguePicked.price_band || '')" class="override-badge">
-                yours · <button type="button" class="reset-btn" :aria-label="t.resetToCatalogue" @click="form.price = cataloguePicked.price_band || ''">↺</button>
+                {{ t.yourValue }} · <button type="button" class="reset-btn" :aria-label="t.resetToCatalogue" @click="form.price = cataloguePicked.price_band || ''">↺</button>
               </span>
             </label>
             <input id="wm-price" type="text" v-model="form.price" :placeholder="t.pricePlaceholder">
+          </div>
+          <div v-if="!cataloguePicked" class="form-row">
+            <label for="wm-abv">{{ t.abv }}</label>
+            <input id="wm-abv" type="text" inputmode="decimal" v-model="form.abv" placeholder="46%">
           </div>
           <div v-if="isJournal" class="form-row">
             <label for="wm-date">{{ t.tastingDate }}</label>
@@ -472,20 +482,20 @@
                 v-if="cataloguePicked && form[a] !== cataloguePicked[a]"
                 class="override-badge"
                 :title="t.yourOverride || 'Your override'"
-              >yours</span>
+              >{{ t.yourValue }}</span>
               <span class="slider-val">{{ form[a] }}</span>
             </div>
             <input type="range" min="0" max="5" step="1" v-model.number="form[a]" :aria-label="t.attrs[a]">
           </div>
           <div class="form-row">
             <label for="wm-nose">{{ t.nose }}
-              <span v-if="cataloguePicked && form.nose !== cataloguePicked.nose && form.nose" class="override-badge">yours</span>
+              <span v-if="cataloguePicked && form.nose !== cataloguePicked.nose && form.nose" class="override-badge">{{ t.yourValue }}</span>
             </label>
             <input id="wm-nose" type="text" v-model="form.nose" :placeholder="t.nosePlaceholder">
           </div>
           <div class="form-row">
             <label for="wm-palate">{{ t.palate }}
-              <span v-if="cataloguePicked && form.palate !== cataloguePicked.palate && form.palate" class="override-badge">yours</span>
+              <span v-if="cataloguePicked && form.palate !== cataloguePicked.palate && form.palate" class="override-badge">{{ t.yourValue }}</span>
             </label>
             <input id="wm-palate" type="text" v-model="form.palate" :placeholder="t.palatePlaceholder">
           </div>
@@ -502,7 +512,7 @@
               @click="form.rating = form.rating === n ? 0 : n"
               :aria-label="t.rateN(n)"
               :aria-pressed="form.rating === n"
-              :title="`${n} star${n > 1 ? 's' : ''}`"
+              :title="t.rateN(n)"
             ><StarIcon :size="14" /></button>
             <button v-if="form.rating" type="button" class="star-clear" :aria-label="t.clearRating" @click="form.rating = 0"><XIcon :size="10" /></button>
           </div>
@@ -526,13 +536,15 @@
 
 <script setup>
 import { storage } from '../lib/storage.js'
-import { ref, reactive, computed, onMounted, watch } from 'vue'
+import { ref, reactive, computed, onMounted, watch, nextTick } from 'vue'
 import { X as XIcon, Pencil as PencilIcon, Check as CheckIcon, GlassWater as GlassWaterIcon, ShoppingCart as ShoppingCartIcon, Star as StarIcon, Package as PackageIcon, Share2 as Share2Icon, Plus as PlusIcon, ChevronDown as ChevronDownIcon } from 'lucide-vue-next'
 import { useWhiskies } from '../composables/useWhiskies.js'
 import { usePhoto } from '../composables/usePhoto.js'
 import { useToast } from '../composables/useToast.js'
 import { useI18n } from '../composables/useI18n.js'
 import { useDialog } from '../composables/useDialog.js'
+import { useConfirm } from '../composables/useConfirm.js'
+import { track } from '../lib/analytics.js'
 import CatalogueSearch from './CatalogueSearch.vue'
 import { useCatalogue, cleanSearchQuery } from '../composables/useCatalogue.js'
 import { ATTRS, DEFAULTS, TYPE_LABELS } from '../lib/constants.js'
@@ -553,8 +565,10 @@ const { insertWhisky, updateWhisky, logDram, getDramLogs } = useWhiskies()
 const { pendingBlob, previewUrl, compressedKb, clearPhoto, loadExisting, uploadPhoto } = usePhoto()
 const { toast } = useToast()
 const { t } = useI18n()
+const { confirmAction } = useConfirm()
 
 const saving       = ref(false)
+const nameError    = ref('')
 const dramSaving   = ref(false)
 const inViewMode   = ref(props.viewMode)
 const lightboxOpen = ref(false)
@@ -603,8 +617,8 @@ function isFormDirty() {
   return JSON.stringify(form) !== initialFormJson
 }
 
-function requestClose() {
-  if (isFormDirty() && !window.confirm(t.value.discardChanges)) return
+async function requestClose() {
+  if (isFormDirty() && !(await confirmAction({ message: t.value.discardChanges, confirmLabel: t.value.confirm }))) return
   emit('close')
 }
 
@@ -710,7 +724,9 @@ onMounted(async () => {
   } else {
     clearPhoto()
     if (props.prefill) {
-      Object.assign(form, props.prefill)
+      const { __scanFile, ...prefillFields } = props.prefill
+      Object.assign(form, prefillFields)
+      if (__scanFile) onPhotoSelected(__scanFile)
 
       // Use name only — distillery is usually already in the scanned name
       const raw = props.prefill.name || ''
@@ -821,6 +837,12 @@ function onPhotoRemove() {
   clearPhoto()
 }
 
+function onManualMode() {
+  manualMode.value = true
+  storage.set('dj_add_path', 'manual')
+  track('add_path', { path: 'manual', surface: 'catalogue_step' })
+}
+
 function dismissScanResults() {
   // User confirmed the scanned data is correct — use it as manual entry
   scanMode.value    = false
@@ -850,7 +872,12 @@ function onCataloguePick(entry) {
 }
 
 async function save() {
-  if (!form.name.trim()) { toast(t.value.nameRequired); return }
+  if (!form.name.trim()) {
+    nameError.value = t.value.nameRequired
+    await nextTick()
+    document.getElementById('wm-name')?.focus()
+    return
+  }
   saving.value = true
   try {
     const recordId = props.editing?.id || Date.now()
@@ -869,8 +896,15 @@ async function save() {
 
     // eslint-disable-next-line no-unused-vars
     const { catalogue, ...formData } = form
+    // Manual entries have no abv column (it lives on the catalogue), so
+    // fold ABV into the age string ("12 · 46%") instead of dropping it.
+    let ageVal = String(formData.age || '').trim()
+    if (!cataloguePicked.value && form.abv && !ageVal.includes(String(form.abv).replace('%', '').trim())) {
+      ageVal = ageVal ? `${ageVal} · ${form.abv}` : String(form.abv)
+    }
     const fields = {
       ...formData,
+      age: ageVal,
       photo_url:    photo_url || null,
       catalogue_id: cataloguePicked.value?.id || null,
       list:         props.editing?.list || props.list,
@@ -883,7 +917,11 @@ async function save() {
     emit('saved', { ...fields, ...savedRecord })
   } catch (e) {
     console.error('save failed:', e)
-    toast('⚠ ' + (e?.message || t.value.saveFailed))
+    if (e?.code === 'already-exists') {
+      toast('⚠ ' + t.value.alreadyExists(e.existingName || form.name, e.existingList === 'journal' ? t.value.journal : t.value.wishlist))
+    } else {
+      toast('⚠ ' + (e?.message || t.value.saveFailed))
+    }
   } finally {
     saving.value = false
   }
@@ -953,7 +991,7 @@ async function save() {
   justify-content: center;
   padding: 6px;
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.6rem;
+  font-size:0.75rem;
   color: var(--peat-light);
   cursor: pointer;
   margin-left: 4px;
@@ -1072,7 +1110,7 @@ async function save() {
 }
 .view-label {
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.62rem;
+  font-size:0.75rem;
   color: var(--peat-light);
   text-transform: uppercase;
   letter-spacing: 0.08em;
@@ -1090,7 +1128,7 @@ async function save() {
 }
 .view-section-lbl {
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.65rem;
+  font-size:0.75rem;
   color: var(--peat-light);
   letter-spacing: 0.06em;
   margin: 12px 0 8px;
@@ -1165,7 +1203,7 @@ async function save() {
 .dram-log-header-row {
   background: var(--bg-card);
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.6rem;
+  font-size:0.75rem;
   color: var(--peat-light);
   text-transform: uppercase;
   letter-spacing: 0.08em;
@@ -1276,20 +1314,20 @@ async function save() {
   gap: 4px;
   flex-wrap: wrap;
   margin-top: 2px;
-  font-size: 0.72rem;
+  font-size:0.75rem;
   color: var(--text-secondary);
   opacity: 0.7;
 }
 .cs-dot { opacity: 0.4; }
 .cs-sub {
-  font-size: 0.7rem;
+  font-size:0.75rem;
   color: var(--text-secondary);
   opacity: 0.5;
   margin-top: 2px;
 }
 .cs-badge {
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.6rem;
+  font-size:0.75rem;
   letter-spacing: 0.06em;
   text-transform: uppercase;
   padding: 1px 6px;
@@ -1342,7 +1380,7 @@ async function save() {
   border-bottom: 0.5px solid var(--border);
 }
 .scan-match-label {
-  font-size: 0.72rem;
+  font-size:0.75rem;
   text-transform: uppercase;
   letter-spacing: 0.08em;
   color: var(--amber-light);
@@ -1404,13 +1442,13 @@ async function save() {
   text-overflow: ellipsis;
 }
 .catalogue-locked-meta {
-  font-size: 0.72rem;
+  font-size:0.75rem;
   color: var(--text-secondary);
   opacity: 0.65;
   margin-top: 2px;
 }
 .catalogue-locked-sub {
-  font-size: 0.7rem;
+  font-size:0.75rem;
   color: var(--text-secondary);
   opacity: 0.5;
   margin-top: 3px;
@@ -1433,9 +1471,11 @@ async function save() {
 .catalogue-locked-change:hover { opacity: 1; }
 
 /* ── Override badge ── */
+.required-mark { color: var(--danger); }
+.field-error { margin-top: 6px; font-size: 0.8rem; color: var(--danger); }
 .override-badge {
   display: inline-block;
-  font-size: 0.58rem;
+  font-size:0.75rem;
   font-family: 'JetBrains Mono', monospace;
   text-transform: uppercase;
   letter-spacing: 0.06em;
@@ -1451,7 +1491,7 @@ async function save() {
   border: none;
   color: var(--amber-light);
   cursor: pointer;
-  font-size: 0.6rem;
+  font-size:0.75rem;
   padding: 0;
   opacity: 0.7;
   transition: opacity 0.15s;
@@ -1574,7 +1614,7 @@ async function save() {
 .quicklog-field label {
   display: block;
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.6rem;
+  font-size:0.75rem;
   color: var(--peat-light);
   text-transform: uppercase;
   letter-spacing: 0.08em;
@@ -1614,7 +1654,7 @@ async function save() {
   align-items: center;
   gap: 4px;
   margin-top: 4px;
-  font-size: 0.7rem;
+  font-size:0.75rem;
   color: var(--text-secondary);
   opacity: 0.7;
 }

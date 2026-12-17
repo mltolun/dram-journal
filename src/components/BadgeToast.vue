@@ -45,7 +45,7 @@ const { t } = useI18n()
 
 .badge-toast-label {
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.52rem;
+  font-size:0.75rem;
   letter-spacing: 0.18em;
   text-transform: uppercase;
   color: var(--amber, #A8620A);
@@ -70,7 +70,7 @@ const { t } = useI18n()
 
 .badge-toast-desc {
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.6rem;
+  font-size:0.75rem;
   color: var(--peat-light, #8A7060);
   line-height: 1.4;
   max-width: 180px;

@@ -269,18 +269,18 @@ function onClear() {
   gap: 4px;
   flex-wrap: wrap;
   margin-top: 2px;
-  font-size: 0.72rem;
+  font-size:0.75rem;
   color: var(--text-secondary);
 }
 .cs-dot { opacity: 0.6; }
 .cs-sub {
-  font-size: 0.7rem;
+  font-size:0.75rem;
   color: var(--text-secondary);
   margin-top: 2px;
 }
 .cs-badge {
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.6rem;
+  font-size:0.75rem;
   letter-spacing: 0.06em;
   text-transform: uppercase;
   padding: 1px 6px;

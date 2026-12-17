@@ -93,14 +93,17 @@
           </div>
 
           <!-- ── Inbox message items ── -->
-          <button
+          <div
             v-for="msg in inbox"
             :key="`msg-${msg.id}`"
             type="button"
             class="inbox-item inbox-item--btn"
             :class="{ unread: !msg.read }"
             :aria-expanded="expanded === msg.id"
+            role="button" tabindex="0"
             @click="expand(msg)"
+            @keydown.enter.prevent="expand(msg)"
+            @keydown.space.prevent="expand(msg)"
           >
             <div class="inbox-item-header">
               <div class="inbox-meta">
@@ -160,12 +163,16 @@
                 <div v-if="msg.whisky_payload.rating" class="inbox-rating">
                   <StarIcon :size="11" /> {{ msg.whisky_payload.rating }} / 5
                 </div>
+                <button v-if="msg.whisky_payload.msg_type !== 'feature_request'" type="button" class="inbox-save-btn"
+                  :disabled="addedIds.has(msg.id)" @click.stop="addSharedToWishlist(msg)">
+                  {{ addedIds.has(msg.id) ? t.added : t.addToMyWishlist }}
+                </button>
               </div>
               <div class="inbox-expand-hint" aria-hidden="true">
                 {{ expanded === msg.id ? t.frLess : t.frDetails }}
               </div>
             </template>
-          </button>
+          </div>
 
         </div>
       </template>
@@ -182,13 +189,16 @@
         </div>
 
         <div v-else class="inbox-list">
-          <button
+          <div
             v-for="msg in sent"
             :key="`sent-${msg.id}`"
             type="button"
             class="inbox-item inbox-item--btn"
             :aria-expanded="expandedSentId === msg.id"
+            role="button" tabindex="0"
             @click="expandSent(msg)"
+            @keydown.enter.prevent="expandSent(msg)"
+            @keydown.space.prevent="expandSent(msg)"
           >
             <div class="inbox-item-header">
               <div class="inbox-meta">
@@ -233,7 +243,7 @@
             <div class="inbox-expand-hint" aria-hidden="true">
               {{ expandedSentId === msg.id ? t.frLess : t.frDetails }}
             </div>
-          </button>
+          </div>
         </div>
       </template>
 
@@ -249,12 +259,18 @@ import { useSubscriptions, pendingRequests } from '../composables/useSubscriptio
 import { useI18n } from '../composables/useI18n.js'
 import { useDialog } from '../composables/useDialog.js'
 import { useToast } from '../composables/useToast.js'
+import { useConfirm } from '../composables/useConfirm.js'
+import { useWhiskies } from '../composables/useWhiskies.js'
+import { pickImportFields } from '../lib/shareImport.js'
+import { track } from '../lib/analytics.js'
 
 const emit = defineEmits(['close'])
 
 const { loadInbox, loadSent, markRead, markAllRead, deleteMessage, deleteSentMessage } = useMessages()
 const { loadSubscriptions, acceptRequest, removeSubscription } = useSubscriptions()
-const { t } = useI18n()
+const { t, locale } = useI18n()
+const { confirmAction } = useConfirm()
+const { insertWhisky } = useWhiskies()
 const { toast } = useToast()
 
 const rootEl = ref(null)
@@ -341,7 +357,7 @@ async function doAccept(id, email) {
 }
 
 async function doDecline(id) {
-  if (!window.confirm(t.value.confirmDecline)) return
+  if (!(await confirmAction({ message: t.value.confirmDecline, confirmLabel: t.value.decline, danger: true }))) return
   actioning.value = id
   try {
     await removeSubscription(id)
@@ -363,8 +379,22 @@ async function doMarkAllRead() {
   }
 }
 
+const addedIds = ref(new Set())
+async function addSharedToWishlist(msg) {
+  if (!msg?.whisky_payload || addedIds.value.has(msg.id)) return
+  try {
+    await insertWhisky({ id: Date.now(), ...pickImportFields(msg.whisky_payload), list: 'wishlist' })
+    addedIds.value = new Set([...addedIds.value, msg.id])
+    track('inbox_imported', {})
+    toast(t.value.whiskyAdded(msg.whisky_payload.name))
+  } catch (e) {
+    console.error('inbox import failed:', e)
+    toast('⚠ ' + (e?.code === 'already-exists' ? t.value.alreadyInCollection : t.value.actionFailed))
+  }
+}
+
 async function confirmDelete(id, isSent) {
-  if (!window.confirm(t.value.confirmDeleteMessage)) return
+  if (!(await confirmAction({ message: t.value.confirmDeleteMessage, confirmLabel: t.value.deletePermanently, danger: true }))) return
   try {
     if (isSent) await deleteSentMessage(id)
     else await deleteMessage(id)
@@ -376,7 +406,7 @@ async function confirmDelete(id, isSent) {
 }
 
 function formatDate(iso) {
-  return new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
+  return new Date(iso).toLocaleDateString(locale.value === 'es' ? 'es-ES' : 'en-GB', { day: 'numeric', month: 'short' })
 }
 </script>
 
@@ -435,7 +465,7 @@ function formatDate(iso) {
   background: var(--amber);
   color: var(--on-amber);
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.6rem;
+  font-size:0.75rem;
   border-radius: 999px;
   padding: 2px 7px;
   line-height: 1.5;
@@ -459,7 +489,7 @@ function formatDate(iso) {
   border: none;
   border-bottom: 2px solid transparent;
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.62rem;
+  font-size:0.75rem;
   letter-spacing: 0.07em;
   text-transform: uppercase;
   color: var(--peat-light);
@@ -480,7 +510,7 @@ function formatDate(iso) {
   background: var(--amber);
   color: var(--on-amber);
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.52rem;
+  font-size:0.75rem;
   border-radius: 999px;
   padding: 1px 5px;
   line-height: 1.5;
@@ -509,6 +539,8 @@ function formatDate(iso) {
   opacity: 0.7;
   font-size: 0.78rem;
 }
+.inbox-save-btn { margin-top: 12px; padding: 8px 14px; border-radius: 999px; border: 0.5px solid var(--amber); background: rgba(200,130,42,0.12); color: var(--amber-light); font: inherit; font-size: 0.78rem; font-weight: 600; cursor: pointer; }
+.inbox-save-btn:disabled { opacity: 0.55; cursor: default; }
 .inbox-item--btn {
   width: 100%;
   text-align: left;
@@ -523,7 +555,7 @@ function formatDate(iso) {
   border-radius: 6px;
   padding: 4px 10px;
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.58rem;
+  font-size:0.75rem;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--peat-light);
@@ -537,7 +569,7 @@ function formatDate(iso) {
   padding: 40px 24px;
   text-align: center;
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.68rem;
+  font-size:0.75rem;
   color: var(--peat-light);
   line-height: 1.7;
 }
@@ -562,7 +594,7 @@ function formatDate(iso) {
 .inbox-type-pill--feature { background: rgba(29,158,117,0.15); color: var(--success-soft); }
 .inbox-fr-status {
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.6rem;
+  font-size:0.75rem;
   letter-spacing: 0.08em;
   margin: 4px 0 2px;
 }
@@ -612,7 +644,7 @@ function formatDate(iso) {
 }
 .inbox-type-pill {
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.56rem;
+  font-size:0.75rem;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   border-radius: 999px;
@@ -629,19 +661,19 @@ function formatDate(iso) {
 
 .inbox-from {
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.62rem;
+  font-size:0.75rem;
   color: var(--amber-light);
 }
 .inbox-to {
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.62rem;
+  font-size:0.75rem;
   color: var(--text-secondary);
   opacity: 0.8;
 }
-.inbox-dot { color: var(--peat-light); font-size: 0.7rem; }
+.inbox-dot { color: var(--peat-light); font-size:0.75rem; }
 .inbox-date {
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.62rem;
+  font-size:0.75rem;
   color: var(--peat-light);
 }
 
@@ -649,7 +681,7 @@ function formatDate(iso) {
   background: none;
   border: none;
   color: var(--peat-light);
-  font-size: 0.7rem;
+  font-size:0.75rem;
   cursor: pointer;
   padding: 10px;
   margin: -6px;
@@ -689,7 +721,7 @@ function formatDate(iso) {
   border: 0.5px solid rgba(29,158,117,0.5);
   border-radius: 6px;
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.6rem;
+  font-size:0.75rem;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--success);
@@ -705,7 +737,7 @@ function formatDate(iso) {
   border: 0.5px solid var(--border);
   border-radius: 6px;
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.6rem;
+  font-size:0.75rem;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--peat-light);
@@ -729,13 +761,13 @@ function formatDate(iso) {
 }
 .inbox-whisky-sub {
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.65rem;
+  font-size:0.75rem;
   color: var(--peat-light);
   margin-bottom: 4px;
 }
 .inbox-expand-hint {
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.58rem;
+  font-size:0.75rem;
   color: var(--peat-light);
   opacity: 0.5;
   margin-top: 6px;
@@ -777,7 +809,7 @@ function formatDate(iso) {
 }
 .inbox-bar-lbl {
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.58rem;
+  font-size:0.75rem;
   text-transform: uppercase;
   letter-spacing: 0.08em;
   color: var(--peat-light);
@@ -799,14 +831,14 @@ function formatDate(iso) {
 }
 .inbox-bar-val {
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.6rem;
+  font-size:0.75rem;
   color: var(--amber-light);
   width: 12px;
   text-align: right;
 }
 .inbox-rating {
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.65rem;
+  font-size:0.75rem;
   color: var(--amber);
   margin-top: 4px;
 }

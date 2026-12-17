@@ -303,13 +303,13 @@ onMounted(async () => {
 }
 .fr-section-label {
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.62rem;
+  font-size:0.75rem;
   letter-spacing: 0.18em;
   text-transform: uppercase;
   color: var(--amber);
 }
 .fr-toggle-icon {
-  font-size: 0.55rem;
+  font-size:0.75rem;
   color: var(--peat-light);
 }
 .fr-form {
@@ -322,7 +322,7 @@ onMounted(async () => {
 .fr-label {
   display: block;
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.6rem;
+  font-size:0.75rem;
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--text-secondary);
@@ -331,7 +331,7 @@ onMounted(async () => {
 .fr-required { color: var(--amber); }
 .fr-label-hint {
   font-family: 'Inter', sans-serif;
-  font-size: 0.68rem;
+  font-size:0.75rem;
   color: var(--peat-light);
   margin-bottom: 6px;
   line-height: 1.45;
@@ -358,14 +358,14 @@ onMounted(async () => {
 .fr-textarea { min-height: 70px; }
 .fr-char-count {
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.55rem;
+  font-size:0.75rem;
   color: var(--peat-light);
   text-align: right;
   margin-top: 3px;
 }
-.fr-hint    { font-size: 0.72rem; color: var(--amber-light); margin-top: 4px; }
-.fr-error   { font-size: 0.72rem; color: var(--danger); margin-bottom: 10px; }
-.fr-success { font-size: 0.72rem; color: var(--success); margin-bottom: 10px; }
+.fr-hint    { font-size:0.75rem; color: var(--amber-light); margin-top: 4px; }
+.fr-error   { font-size:0.75rem; color: var(--danger); margin-bottom: 10px; }
+.fr-success { font-size:0.75rem; color: var(--success); margin-bottom: 10px; }
 
 .fr-submit-btn {
   width: 100%;
@@ -375,7 +375,7 @@ onMounted(async () => {
   border: none;
   border-radius: 7px;
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.65rem;
+  font-size:0.75rem;
   letter-spacing: 0.12em;
   text-transform: uppercase;
   cursor: pointer;
@@ -399,7 +399,7 @@ onMounted(async () => {
 }
 .fr-loading {
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.65rem;
+  font-size:0.75rem;
   color: var(--peat-light);
   padding: 20px 0;
   text-align: center;
@@ -444,7 +444,7 @@ onMounted(async () => {
 .fr-status-badge {
   flex-shrink: 0;
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.54rem;
+  font-size:0.75rem;
   letter-spacing: 0.1em;
   text-transform: uppercase;
   border-radius: 999px;
@@ -458,7 +458,7 @@ onMounted(async () => {
 
 .fr-item-meta {
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.58rem;
+  font-size:0.75rem;
   color: var(--peat-light);
   margin-bottom: 6px;
 }
@@ -466,7 +466,7 @@ onMounted(async () => {
 
 .fr-admin-note {
   font-family: 'Inter', sans-serif;
-  font-size: 0.72rem;
+  font-size:0.75rem;
   font-style: italic;
   color: var(--text-secondary);
   background: rgba(29,158,117,0.08);
@@ -490,7 +490,7 @@ onMounted(async () => {
 }
 .fr-item-field-label {
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.55rem;
+  font-size:0.75rem;
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--peat-light);
@@ -507,7 +507,7 @@ onMounted(async () => {
   background: none;
   border: none;
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.55rem;
+  font-size:0.75rem;
   color: var(--peat-light);
   cursor: pointer;
   padding: 2px 0;

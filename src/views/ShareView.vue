@@ -68,7 +68,10 @@
         <button v-if="currentUser" class="btn-t btn-primary" :disabled="importing || alreadyHave" @click="doImport">
           {{ alreadyHave ? t.alreadyInCollection : (importing ? t.importing : t.addToMyWishlist) }}
         </button>
-        <RouterLink v-else to="/" class="btn-t btn-outline" style="text-decoration:none;">{{ t.signInToImport }}</RouterLink>
+        <template v-else>
+          <button class="btn-t btn-primary" :disabled="guestSaved" @click="guestSaveDram">{{ guestSaved ? t.guestSaved : t.addToMyWishlist }}</button>
+          <RouterLink :to="{ path: '/app', query: { auth: 'register', returnTo: route.fullPath } }" class="btn-t btn-outline" style="text-decoration:none;">{{ t.signInToImport }}</RouterLink>
+        </template>
         <RouterLink to="/" class="btn-t btn-outline" style="text-decoration:none;">{{ t.backToJournalBtn }}</RouterLink>
       </div>
     </div>
@@ -87,6 +90,8 @@ import { useI18n } from '../composables/useI18n.js'
 import { ATTRS, TYPE_BADGE_STYLE } from '../lib/constants.js'
 import { pickImportFields, sanitizePhoto } from '../lib/shareImport.js'
 import { useNoindex } from '../composables/useNoindex.js'
+import { guestAdd, guestHas } from '../lib/guestWishlist.js'
+import { track } from '../lib/analytics.js'
 
 const route = useRoute()
 const router = useRouter()
@@ -101,6 +106,7 @@ const loading = ref(true)
 const loadError = ref(false)
 const importing = ref(false)
 const alreadyHave = ref(false)
+const guestSaved = ref(false)
 
 useNoindex()
 
@@ -128,6 +134,7 @@ async function load() {
     const { data, error } = await sb.rpc('get_shared_whisky', { p_share_id: String(route.params.id) })
     if (error) throw error
     whisky.value = sanitizePhoto(data ?? null)
+    if (whisky.value) guestSaved.value = guestHas(whisky.value.name, whisky.value.distillery || '')
     checkDuplicate()
   } catch (e) {
     console.error('ShareView load failed:', e)
@@ -148,14 +155,23 @@ function checkDuplicate() {
   )
 }
 
+function guestSaveDram() {
+  if (!whisky.value || guestSaved.value) return
+  guestAdd(pickImportFields(whisky.value))
+  guestSaved.value = true
+  track('guest_saved', { via: 'dram' })
+  toast(t.value.guestSaved)
+}
+
 async function doImport() {
   if (!currentUser.value || alreadyHave.value) return
   importing.value = true
   const fields = pickImportFields(whisky.value)
   try {
     await insertWhisky({ id: Date.now(), ...fields, list: 'wishlist' })
+    track('share_imported', { via: 'dram' })
     toast(t.value.addedToWishlist(whisky.value.name))
-    router.push({ path: '/', query: { list: 'wishlist' } })
+    router.push({ path: '/app', query: { tab: 'wishlist' } })
   } catch (e) {
     console.error('ShareView import failed:', e)
     toast(t.value.importFailed)
@@ -199,7 +215,7 @@ async function doImport() {
   margin-top: 8px;
 }
 .cm-badge {
-  font-size: 0.68rem;
+  font-size:0.75rem;
   font-weight: 600;
   letter-spacing: 0.05em;
   text-transform: uppercase;
@@ -308,7 +324,7 @@ async function doImport() {
 
 .share-back-link {
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.6rem;
+  font-size:0.75rem;
   color: var(--amber-light);
   margin-top: 0.5rem;
 }

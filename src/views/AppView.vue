@@ -89,6 +89,11 @@
           ><CalendarIcon :size="13" aria-hidden="true" /> {{ t.timeline }}</button>
         </div>
 
+        <div v-if="activeItems.length > 0 && syncStatus !== 'loading' && activeList !== 'feed' && activeList !== 'stats' && viewMode !== 'timeline'" class="result-count" role="status">
+          {{ t.resultWhiskies(activeItems.length) }}
+          <button v-if="isFiltering" class="result-count-clear" @click="clearSearchAndFilters">{{ t.clearSearchFilters }}</button>
+        </div>
+
         <!-- ── Wishlist: two-column layout ── -->
         <div v-if="activeList === 'wishlist'" class="wishlist-layout">
           <div class="wishlist-col">
@@ -98,15 +103,26 @@
                 <div class="error-text">{{ t.loadFailed }}</div>
                 <button class="btn-retry" @click="reload">{{ t.tryAgain }}</button>
               </div>
+              <div class="empty-grid" v-else-if="activeItems.length === 0 && syncStatus !== 'loading' && isFiltering">
+                <div class="empty-icon"><SparklesIcon :size="36" /></div>
+                <div class="empty-text">{{ t.noMatchesTitle }}</div>
+                <div class="empty-sub">{{ t.noMatchesBody }}</div>
+                <button class="btn-t btn-outline" @click="clearSearchAndFilters">{{ t.clearSearchFilters }}</button>
+              </div>
               <div class="empty-grid" v-else-if="activeItems.length === 0 && syncStatus !== 'loading'">
                 <div class="empty-icon"><SparklesIcon :size="36" /></div>
                 <div class="empty-text">{{ t.emptyWishlist }}</div>
+                <div class="empty-ctas">
+                  <button class="btn-t btn-primary" @click="openAddModal"><PlusIcon :size="14" /> {{ t.addToWishlistBtn }}</button>
+                  <button class="btn-t btn-outline" @click="scanOpen = true"><CameraIcon :size="14" /> {{ t.scanBottle }}</button>
+                </div>
               </div>
-              <div class="empty-grid" v-else-if="activeItems.length === 0" role="status">
-                <div class="empty-text">{{ t.loading }}</div>
+              <div class="skeleton-grid" v-else-if="activeItems.length === 0" role="status" :aria-label="t.loading">
+                <div v-for="n in 6" :key="n" class="skeleton-card" aria-hidden="true"><div class="sk-photo"></div><div class="sk-line"></div><div class="sk-line sk-short"></div></div>
+                <span class="sr-only">{{ t.loading }}</span>
               </div>
               <WhiskyCard
-                v-for="w in activeItems"
+                v-for="w in visibleItems"
                 :key="w.id"
                 :whisky="w"
                 :selected="false"
@@ -118,6 +134,7 @@
                 @dram="openLogModal(w)"
               />
             </div>
+            <button v-if="visibleItems.length < activeItems.length" class="btn-t btn-outline show-more-btn" @click="displayLimit += 60">{{ t.showMore }} ({{ activeItems.length - visibleItems.length }})</button>
           </div>
           <div class="recs-col">
             <RecommendationsPanel />
@@ -136,19 +153,36 @@
               <button class="btn-retry" @click="reload">{{ t.tryAgain }}</button>
             </div>
           </template>
+          <template v-else-if="activeItems.length === 0 && syncStatus !== 'loading' && isFiltering">
+            <div class="empty-grid">
+              <div class="empty-icon"><GlassWaterIcon :size="36" /></div>
+              <div class="empty-text">{{ t.noMatchesTitle }}</div>
+              <div class="empty-sub">{{ t.noMatchesBody }}</div>
+              <button class="btn-t btn-outline" @click="clearSearchAndFilters">{{ t.clearSearchFilters }}</button>
+            </div>
+          </template>
           <template v-else-if="activeItems.length === 0 && syncStatus !== 'loading'">
             <div class="empty-grid">
               <div class="empty-icon"><GlassWaterIcon :size="36" /></div>
               <div class="empty-text">{{ t.emptyJournal }}</div>
+              <div class="get-started">
+                <div class="get-started-title">{{ t.getStartedTitle }}</div>
+                <div class="empty-ctas">
+                  <button class="btn-t btn-primary" @click="openAddModal"><PlusIcon :size="14" /> {{ t.getStartedAdd }}</button>
+                  <button class="btn-t btn-outline" @click="scanOpen = true"><CameraIcon :size="14" /> {{ t.getStartedScan }}</button>
+                  <button class="btn-t btn-outline" @click="dispatchImportCsv">{{ t.getStartedImport }}</button>
+                </div>
+              </div>
             </div>
           </template>
           <template v-else-if="activeItems.length === 0">
-            <div class="empty-grid" role="status">
-              <div class="empty-text">{{ t.loading }}</div>
+            <div class="skeleton-grid" role="status" :aria-label="t.loading">
+              <div v-for="n in 6" :key="n" class="skeleton-card" aria-hidden="true"><div class="sk-photo"></div><div class="sk-line"></div><div class="sk-line sk-short"></div></div>
+              <span class="sr-only">{{ t.loading }}</span>
             </div>
           </template>
           <WhiskyCard
-            v-for="w in activeItems"
+            v-for="w in visibleItems"
             :key="w.id"
             :whisky="w"
             :selected="selected.includes(w.id)"
@@ -161,6 +195,8 @@
             @dram="openLogModal(w)"
           />
         </div>
+
+        <button v-if="activeList === 'journal' && viewMode !== 'timeline' && visibleItems.length < activeItems.length" class="btn-t btn-outline show-more-btn" @click="displayLimit += 60">{{ t.showMore }} ({{ activeItems.length - visibleItems.length }})</button>
 
         <!-- ── Timeline (journal sub-view) ── -->
         <TimelinePanel v-if="activeList === 'journal' && viewMode === 'timeline'" :entries="timelineEntries" @open-entry="openTimelineEntry" />
@@ -190,6 +226,13 @@
       </div><!-- /grid-area -->
     </div><!-- /main-content -->
 
+    <!-- ── Compare selection bar (appears as soon as something is selected) ── -->
+    <div v-if="selected.length > 0 && activeList === 'journal'" class="selection-bar" role="status">
+      <span class="selection-bar-text">{{ selected.length }} {{ t.selected }}<template v-if="selected.length < 2"> · {{ t.pickMoreToCompare(2 - selected.length) }}</template></span>
+      <button class="btn-t btn-primary" :disabled="selected.length < 2" @click="compareOpen = true">{{ t.compare }}</button>
+      <button class="btn-t btn-outline" @click="clearSelected">{{ t.clearSelected }}</button>
+    </div>
+
     <!-- ── Floating Action Button ── -->
     <div v-if="showFab" class="fab-wrap" ref="fabWrap">
       <button
@@ -204,11 +247,11 @@
         <div v-if="fabOpen" class="fab-menu" role="menu">
           <button class="fab-menu-item" @click.stop="chooseFab('add')" role="menuitem">
             <SearchIcon :size="14" aria-hidden="true" />
-            <span class="fab-menu-label">{{ t.searchCatalogue }}</span>
+            <span class="fab-menu-label">{{ t.searchCatalogue }}<span v-if="fabLastPath === 'catalogue'" class="last-used-tag">{{ t.lastUsed }}</span></span>
           </button>
           <button class="fab-menu-item" @click.stop="chooseFab('scan')" role="menuitem">
             <CameraIcon :size="14" aria-hidden="true" />
-            <span class="fab-menu-label">{{ t.scanBottle }}</span>
+            <span class="fab-menu-label">{{ t.scanBottle }}<span v-if="fabLastPath === 'scan'" class="last-used-tag">{{ t.lastUsed }}</span></span>
           </button>
         </div>
       </transition>
@@ -231,7 +274,7 @@
       :quick-log="quickLogMode"
       @saved="onSaved"
       @share="openShareModal"
-      @close="modalOpen = false; scanPrefill = null; quickLogMode = false"
+      @close="modalOpen = false; scanPrefill = null; quickLogMode = false; selectedWhiskyId = ''"
     />
 
     <ShareModal
@@ -252,6 +295,7 @@
       v-if="scanOpen"
       :list="activeList"
       @close="scanOpen = false"
+      @identified="onScanIdentified"
     />
 
   </div>
@@ -260,13 +304,16 @@
 <script setup>
 import { storage } from '../lib/storage.js'
 import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { useAuth, currentUser } from '../composables/useAuth.js'
 import { useWhiskies, journal, wishlist, trash, dramLogs } from '../composables/useWhiskies.js'
 import { myFollowers } from '../composables/useSubscriptions.js'
 import { loadEarnedBadges, checkBadges } from '../composables/useBadges.js'
 import { usePhoto } from '../composables/usePhoto.js'
 import { useToast } from '../composables/useToast.js'
+import { useConfirm } from '../composables/useConfirm.js'
+import { track } from '../lib/analytics.js'
+import { guestItems, guestClear } from '../lib/guestWishlist.js'
 import { useI18n, detectLocale } from '../composables/useI18n.js'
 import { searchQuery } from '../composables/useSearch.js'
 import { COLOR_HEX } from '../lib/constants.js'
@@ -299,13 +346,35 @@ import TimelinePanel       from '../components/TimelinePanel.vue'
 import FeedPanel           from '../components/FeedPanel.vue'
 
 const { getSession } = useAuth()
-const { loadWhiskies, whiskies, syncStatus, deleteWhisky, moveToJournal, moveToTrash, restoreFromTrash } = useWhiskies()
+const { loadWhiskies, whiskies, syncStatus, deleteWhisky, insertWhisky, moveToJournal, moveToTrash, restoreFromTrash } = useWhiskies()
 const { deletePhoto } = usePhoto()
-const { toast } = useToast()
+const { toast, toastAction } = useToast()
+const { confirmAction } = useConfirm()
 const { t } = useI18n()
 const route = useRoute()
+const router = useRouter()
 
-const activeList    = ref('journal')
+// Deep-linkable state: tab/view/search/filters live in the URL query
+// (and view/tab are mirrored to localStorage for plain /app visits),
+// so refresh, back-button and shared links restore the same screen.
+const VALID_TABS = ['journal', 'wishlist', 'feed']
+const VALID_VIEWS = ['gallery', 'list', 'timeline']
+function initialTab() {
+  const q = route.query.tab || route.query.list
+  if (VALID_TABS.includes(q)) return q
+  const saved = storage.get('dj_tab')
+  return VALID_TABS.includes(saved) ? saved : 'journal'
+}
+function initialView() {
+  if (VALID_VIEWS.includes(route.query.view)) return route.query.view
+  const saved = storage.get('dj_view')
+  if (VALID_VIEWS.includes(saved)) return saved
+  // First visit on a phone: compact list rows beat tall gallery cards.
+  return (typeof window !== 'undefined' && window.innerWidth <= 680) ? 'list' : 'gallery'
+}
+if (route.query.q && typeof searchQuery.value === 'string') searchQuery.value = String(route.query.q)
+
+const activeList    = ref(initialTab())
 const selected      = ref([])
 const compareOpen   = ref(false)
 const modalOpen     = ref(false)
@@ -314,18 +383,23 @@ const isViewMode    = ref(false)
 const shareModalWhisky = ref(null)
 const shareModalInitialTab = ref('send')
 const sharePromptWhisky = ref(null)
+const selectedWhiskyId = ref(String(route.query.whisky || ''))
 const scanOpen      = ref(false)
 const scanPrefill   = ref(null)
-const viewMode      = ref('gallery') // 'gallery' | 'list'
+const viewMode      = ref(initialView()) // 'gallery' | 'list' | 'timeline'
 const quickLogMode   = ref(false)
 
 // FAB
 const fabOpen = ref(false)
 const fabWrap = ref(null)
-const showFab = computed(() => activeList.value !== 'feed')
+const showFab = computed(() => activeList.value !== 'feed' && activeList.value !== 'stats')
 
+const fabLastPath = ref(storage.get('dj_add_path') || '')
 function chooseFab(action) {
   fabOpen.value = false
+  fabLastPath.value = action === 'add' ? 'catalogue' : 'scan'
+  storage.set('dj_add_path', fabLastPath.value)
+  track('add_path', { path: fabLastPath.value, surface: 'fab' })
   if (action === 'add') openAddModal()
   else scanOpen.value = true
 }
@@ -334,21 +408,95 @@ function onFabClickOutside(e) {
   if (fabWrap.value && !fabWrap.value.contains(e.target)) fabOpen.value = false
 }
 
-onMounted(() => document.addEventListener('click', onFabClickOutside))
-onBeforeUnmount(() => document.removeEventListener('click', onFabClickOutside))
+onMounted(() => {
+  document.addEventListener('click', onFabClickOutside)
+  document.addEventListener('keydown', onGlobalKeydown)
+})
+onBeforeUnmount(() => {
+  document.removeEventListener('click', onFabClickOutside)
+  document.removeEventListener('keydown', onGlobalKeydown)
+})
 
 watch(activeList, () => {
   fabOpen.value = false
 })
 
 // ── Filters ──────────────────────────────────────────────────────────────────
-const filtersOpen      = ref(false)
-const filterCountry    = ref('')
-const filterRegion     = ref('')
-const filterDistillery = ref('')
-const filterAge        = ref('')
-const sortBy           = ref('date')   // 'date' | 'rating' | 'name'
-const sortDir          = ref('desc')   // 'desc' | 'asc'
+const hasQueryFilters = Boolean(route.query.country || route.query.region || route.query.distillery || route.query.age)
+const filtersOpen      = ref(hasQueryFilters)
+const filterCountry    = ref(String(route.query.country || ''))
+const filterRegion     = ref(String(route.query.region || ''))
+const filterDistillery = ref(String(route.query.distillery || ''))
+const filterAge        = ref(String(route.query.age || ''))
+const sortBy           = ref(['date', 'rating', 'name'].includes(route.query.sort) ? route.query.sort : 'date')
+const sortDir          = ref(route.query.dir === 'asc' ? 'asc' : 'desc')
+
+// Reflect state in the URL (debounced) so views are shareable/restorable.
+let syncTimer = null
+watch([activeList, viewMode, searchQuery, filterCountry, filterRegion, filterDistillery, filterAge, sortBy, sortDir], () => {
+  displayLimit.value = 60
+  storage.set('dj_tab', activeList.value)
+  storage.set('dj_view', viewMode.value)
+  if (!currentUser.value) return // don't clobber ?auth=/returnTo= before login
+  clearTimeout(syncTimer)
+  syncTimer = setTimeout(() => {
+    const q = {}
+    if (activeList.value !== 'journal') q.tab = activeList.value
+    if (viewMode.value !== 'gallery') q.view = viewMode.value
+    if (searchQuery.value.trim()) q.q = searchQuery.value.trim()
+    if (filterCountry.value) q.country = filterCountry.value
+    if (filterRegion.value) q.region = filterRegion.value
+    if (filterDistillery.value) q.distillery = filterDistillery.value
+    if (filterAge.value) q.age = filterAge.value
+    if (sortBy.value !== 'date') q.sort = sortBy.value
+    if (sortDir.value !== 'desc') q.dir = sortDir.value
+    if (selectedWhiskyId.value) q.whisky = selectedWhiskyId.value
+    if (JSON.stringify(route.query) !== JSON.stringify(q)) {
+      router.replace({ path: '/app', query: q }).catch(() => {})
+    }
+  }, 250)
+})
+
+// External deep links (e.g. a country row in Stats) land as query changes:
+// adopt them into the filter refs so the Journal actually filters.
+watch(() => route.query, (q) => {
+  if (!currentUser.value) return
+  if (q.tab && VALID_TABS.includes(q.tab)) activeList.value = q.tab
+  if (q.view && VALID_VIEWS.includes(q.view)) viewMode.value = q.view
+  if (typeof q.q === 'string') searchQuery.value = q.q
+  if (typeof q.country === 'string') filterCountry.value = q.country
+  if (typeof q.region === 'string') filterRegion.value = q.region
+  if (typeof q.distillery === 'string') filterDistillery.value = q.distillery
+  if (typeof q.age === 'string') filterAge.value = q.age
+  if (typeof q.whisky === 'string') {
+    selectedWhiskyId.value = q.whisky
+    const w = whiskies.value.find(x => String(x.id) === q.whisky)
+    if (w && !modalOpen.value) openViewModal(w)
+  }
+})
+
+const isFiltering = computed(() =>
+  Boolean(searchQuery.value?.trim()) ||
+  [filterCountry.value, filterRegion.value, filterDistillery.value, filterAge.value].some(Boolean)
+)
+
+function clearSearchAndFilters() {
+  searchQuery.value = ''
+  clearFilters()
+}
+
+function dispatchImportCsv() {
+  window.dispatchEvent(new CustomEvent('dj:import-csv'))
+}
+
+function onScanIdentified(prefill) {
+  scanOpen.value = false
+  editingWhisky.value = null
+  isViewMode.value = false
+  quickLogMode.value = false
+  scanPrefill.value = prefill
+  modalOpen.value = true
+}
 
 function parseAge(v) {
   const m = String(v || '').match(/\d+/)
@@ -478,6 +626,8 @@ const filteredWishlist = computed(() => {
 })
 
 const activeItems = computed(() => activeList.value === 'wishlist' ? filteredWishlist.value : filteredJournal.value)
+const displayLimit = ref(60)
+const visibleItems = computed(() => activeItems.value.slice(0, displayLimit.value))
 
 const selectedWhiskies = computed(() =>
   selected.value.map(id => journal.value.find(w => w.id === id)).filter(Boolean)
@@ -489,6 +639,20 @@ async function initUserData() {
   await loadWhiskies()
   await loadEarnedBadges()
   await checkBadges()
+  const guest = guestItems()
+  if (guest.length && currentUser.value) {
+    let ok = 0
+    for (const [i, fields] of guest.entries()) {
+      try { await insertWhisky({ id: Date.now() + i, ...fields, list: 'wishlist' }); ok++ } catch {}
+    }
+    guestClear()
+    if (ok > 0) { toast(t.value.guestImported(ok)); track('guest_imported', { count: ok }) }
+  }
+  const wid = route.query.whisky
+  if (wid) {
+    const w = whiskies.value.find(x => String(x.id) === String(wid))
+    if (w) openViewModal(w)
+  }
 
   if (!badgeWatcherActive) {
     badgeWatcherActive = true
@@ -514,10 +678,10 @@ async function initUserData() {
 }
 
 onMounted(async () => {
+  track('app_open', { tab: activeList.value })
   // Detect locale from browser/IP for first-time visitors (no-op if already set)
   if (!storage.get('dj_locale')) detectLocale()
 
-  if (route.query.list === 'wishlist') activeList.value = 'wishlist'
   const session = await getSession()
   if (session) {
     await initUserData()
@@ -528,17 +692,31 @@ onMounted(async () => {
 // (onMounted ran while user was on the login screen, so getSession() returned null)
 watch(currentUser, async (newUser, oldUser) => {
   if (newUser && !oldUser) {
+    // Arrived from a share link while logged out: honour returnTo so the
+    // user lands back on the dram/wishlist they wanted to import.
+    const returnTo = route.query.returnTo
+    if (typeof returnTo === 'string' && returnTo.startsWith('/') && !returnTo.startsWith('//') && !returnTo.startsWith('/app')) {
+      await router.replace(returnTo)
+      return
+    }
     await initUserData()
   }
 })
 
 function setActiveList(list) {
+  // Switching tabs preserves search/filters/selection instead of silently
+  // discarding the user's working context.
   activeList.value = list
-  selected.value = []
-  compareOpen.value = false
-  filtersOpen.value = false
-  clearFilters()
-  searchQuery.value = ''
+  fabOpen.value = false
+}
+
+// "/" focuses search from anywhere (unless already typing somewhere).
+function onGlobalKeydown(e) {
+  if (e.key !== '/' || e.metaKey || e.ctrlKey || e.altKey) return
+  const tag = document.activeElement?.tagName
+  if (['INPUT', 'TEXTAREA', 'SELECT'].includes(tag) || document.activeElement?.isContentEditable) return
+  const input = document.querySelector('.toolbar-search-input')
+  if (input) { e.preventDefault(); input.focus(); input.select?.() }
 }
 
 function toggleSelect(id) {
@@ -554,6 +732,7 @@ function toggleSelect(id) {
 function toggleCompare() {
   if (selected.value.length < 2) { toast(t.value.selectFirst); return }
   compareOpen.value = !compareOpen.value
+  if (compareOpen.value) track('compare_created', { count: selected.value.length })
 }
 
 function clearSelected() {
@@ -570,6 +749,7 @@ function openAddModal() {
 }
 
   function openViewModal(w) {
+    if (w?.id != null) selectedWhiskyId.value = String(w.id)
     editingWhisky.value = w ? { ...w } : null
     isViewMode.value    = true
     quickLogMode.value  = false
@@ -609,7 +789,7 @@ async function reload() {
 
 async function doDelete(w) {
   if (w.list === 'wishlist') {
-    if (!window.confirm(t.value.confirmDeleteWishlist(w.name))) return
+    if (!(await confirmAction({ message: t.value.confirmDeleteWishlist(w.name), confirmLabel: t.value.deletePermanently, danger: true }))) return
     try {
       await deleteWhisky(w.id)
       if (w.photo_url) deletePhoto(w.id, null, w.photo_url)
@@ -620,11 +800,15 @@ async function doDelete(w) {
     }
     return
   }
-  if (!window.confirm(t.value.confirmMoveToTrash(w.name))) return
+  // Journal delete is reversible (trash), so skip the modal confirm and
+  // offer Undo in the toast instead — one tap, fully recoverable.
   try {
     await moveToTrash(w.id)
     selected.value = selected.value.filter(id => id !== w.id)
-    toast(t.value.trashMoved(w.name))
+    toastAction(t.value.trashMoved(w.name), {
+      actionLabel: t.value.undo,
+      onAction: () => doRestore(w),
+    })
   } catch (err) {
     console.error('moveToTrash failed:', err)
     toast('⚠ ' + t.value.actionFailed)
@@ -642,7 +826,7 @@ async function doRestore(w) {
 }
 
 async function doHardDelete(w) {
-  if (!window.confirm(t.value.confirmHardDelete(w.name))) return
+  if (!(await confirmAction({ message: t.value.confirmHardDelete(w.name), confirmLabel: t.value.deletePermanently, danger: true }))) return
   try {
     await deleteWhisky(w.id)
     if (w.photo_url) deletePhoto(w.id, null, w.photo_url)
@@ -664,11 +848,18 @@ async function doMoveToJournal(w) {
 }
 
 function onSaved(w) {
+  track('whisky_saved', { isFirst: journal.value.length <= 1, list: w.list || activeList.value, editing: !!editingWhisky.value })
   modalOpen.value = false
+  selectedWhiskyId.value = ''
   quickLogMode.value = false
   toast(editingWhisky.value ? t.value.whiskyUpdated(w.name) : t.value.whiskyAdded(w.name))
   if (!editingWhisky.value && (w.list || activeList.value) === 'journal' && storage.get('dj_no_share_prompt') !== '1') {
-    sharePromptWhisky.value = w
+    // Don't hijack every save forever — prompt at most 3 times, then stop.
+    const shown = parseInt(storage.get('dj_share_prompts_shown') || '0', 10) || 0
+    if (shown < 3) {
+      storage.set('dj_share_prompts_shown', String(shown + 1))
+      sharePromptWhisky.value = w
+    }
   }
 }
 </script>
@@ -699,7 +890,7 @@ function onSaved(w) {
   border: 0.5px solid var(--border);
   color: var(--text-secondary);
   font-family: 'Inter', sans-serif;
-  font-size: 0.72rem;
+  font-size:0.75rem;
   font-weight: 500;
   cursor: pointer;
   transition: all 0.15s;
@@ -727,7 +918,7 @@ function onSaved(w) {
   border: 0.5px solid var(--border);
   background: var(--bg-card);
   color: var(--text-primary);
-  font-size: 0.72rem;
+  font-size:0.75rem;
   font-family: 'Inter', sans-serif;
   cursor: pointer;
   outline: none;
@@ -762,7 +953,7 @@ function onSaved(w) {
   border: 0.5px solid rgba(200,130,42,0.3);
   background: transparent;
   color: var(--amber-light);
-  font-size: 0.7rem;
+  font-size:0.75rem;
   font-family: 'Inter', sans-serif;
   cursor: pointer;
   transition: all 0.15s;
@@ -777,7 +968,7 @@ function onSaved(w) {
   margin: 32px 0 16px;
   padding: 0 4px;
   color: var(--peat-light);
-  font-size: 0.65rem;
+  font-size:0.75rem;
   font-family: 'JetBrains Mono', monospace;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -881,6 +1072,41 @@ function onSaved(w) {
 .fab-menu-leave-active { transition: opacity 0.1s, transform 0.1s; }
 .fab-menu-enter-from,
 .fab-menu-leave-to { opacity: 0; transform: scale(0.92) translateY(8px); }
+
+/* ── Result count / empty actions / skeletons / selection bar ── */
+.show-more-btn { margin: 18px auto 0; display: flex; }
+.last-used-tag { margin-left: 8px; font-size: 0.72rem; color: var(--amber-light); border: 0.5px solid var(--border-hi); border-radius: 999px; padding: 1px 7px; }
+.result-count {
+  display: flex; align-items: center; gap: 10px;
+  font-size: 0.78rem; color: var(--text-secondary); margin-bottom: 12px;
+}
+.result-count-clear {
+  background: none; border: none; color: var(--amber-light); cursor: pointer;
+  font: inherit; text-decoration: underline; padding: 0;
+}
+.empty-sub { font-size: 0.82rem; color: var(--text-secondary); max-width: 380px; text-align: center; }
+.empty-ctas { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+.get-started { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+.get-started-title { font-size:0.75rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--amber-light); }
+.skeleton-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(255px, 1fr)); gap: 18px; }
+.skeleton-card { border: 0.5px solid var(--border); border-radius: var(--radius-lg, 16px); padding: 14px; display: flex; flex-direction: column; gap: 10px; background: var(--bg-card); }
+.sk-photo { height: 130px; border-radius: var(--radius-md, 10px); background: var(--bg-bar-track); }
+.sk-line { height: 12px; border-radius: 6px; background: var(--bg-bar-track); }
+.sk-short { width: 55%; }
+.skeleton-card { animation: sk-pulse 1.4s ease-in-out infinite; }
+@keyframes sk-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.55; } }
+.selection-bar {
+  position: fixed; left: 50%; transform: translateX(-50%);
+  bottom: calc(24px + env(safe-area-inset-bottom));
+  z-index: 350; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: center;
+  background: var(--bg-modal); border: 0.5px solid var(--border-hi); border-radius: 999px;
+  padding: 8px 10px 8px 18px; box-shadow: var(--shadow-modal);
+  max-width: calc(100vw - 24px);
+}
+.selection-bar-text { font-size: 0.8rem; font-weight: 600; color: var(--text-primary); white-space: nowrap; }
+@media (max-width: 768px) {
+  .selection-bar { bottom: calc(76px + env(safe-area-inset-bottom)); }
+}
 
 /* ── Responsive ── */
 @media (max-width: 1100px) {
