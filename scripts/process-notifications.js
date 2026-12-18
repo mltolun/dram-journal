@@ -22,7 +22,7 @@ const SUPABASE_SERVICE_KEY = process.env.SUPABASE_SERVICE_KEY
 const RESEND_API_KEY       = process.env.RESEND_API_KEY
 const EMAIL_FROM           = process.env.EMAIL_FROM || 'The Dram Journal <hello@dramjournal.online>'
 // Optional: when set, feature-request e-mails are only sent for messages whose
-// sender is one of these admins (defence in depth on top of the DB trigger).
+// sender is one of these admins (defense in depth on top of the DB trigger).
 const ADMIN_EMAILS         = (process.env.ADMIN_EMAILS || '').split(',').map(e => e.trim().toLowerCase()).filter(Boolean)
 
 const sb = createClient(SUPABASE_URL, SUPABASE_SERVICE_KEY, {

@@ -198,7 +198,7 @@ function onBackdrop() {
 // keep plain onMounted below for data loading (merged further down)
 
 const { loadAllRequests, loadAdminStatus, updateRequest, deleteRequest } = useFeatureRequests()
-const { t } = useI18n()
+const { t, locale } = useI18n()
 
 const STATUS_LABELS = computed(() => ({
   open:        t.value.frStatusOpen,
@@ -265,7 +265,7 @@ function countByStatus(status) {
 }
 
 function formatDate(iso) {
-  return new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
+  return new Date(iso).toLocaleDateString(locale.value === 'es' ? 'es-ES' : 'en-US', { day: 'numeric', month: 'short', year: 'numeric' })
 }
 
 async function doSave(req) {

@@ -80,7 +80,7 @@ const STRINGS = {
     onboardingTag:      '✦ Start your journey',
     onboardingHeadline: "Your first dram: 30 seconds, promise",
     onboarding2Headline: "Point. Shoot. Logged. Fancy trying it?",
-    onboarding2Body: "Point your camera at any label and we identify the whisky and fill in the details — no typing required. Curious what it makes of your favourite label?",
+    onboarding2Body: "Point your camera at any label and we identify the whisky and fill in the details — no typing required. Curious what it makes of your favorite label?",
     onboarding3Headline: 'Import your existing list',
     onboarding3Body: "Already tracking bottles somewhere else? Export a CSV and import it from the avatar menu — your whole shelf moves over in seconds. Still typing them in by hand?",
     onboardingBody: "Your journal is ready — just add your first whisky to get started. No fancy notes needed, and no judgement: a name and a star tap is plenty. What’s the last bottle that surprised you?",
@@ -166,7 +166,7 @@ const STRINGS = {
     // Subjects
     subjectStreak: (streak, label) => `${streak} semanas seguidas — ¿un dram ${label}?`,
     subjectOnboarding2: "Apunta. Dispara. Registrado. ¿Te animas?",
-    subjectOnboarding3: "¿Tienes tu lista de whiskies en otro sitio? Tráela a casa →",
+    subjectOnboarding3: "¿Tienes tu lista de whiskies en otro sitio? Tráetela a casa →",
     subjectBadge: (icon, rem, plural, name) => `${icon} A ${rem} de ${name} — ¿lo intentamos?`,
     subjectLapsed: "Tu estantería te echó de menos — ¿echamos un vistazo? 🥃",
     subjectFinal: "¿Sigues ahí? Sin drama — tu sitio sigue guardado",

@@ -87,7 +87,7 @@ export default {
   abv: 'ABV',
   agePlaceholder: '10 años / Barrica de Bourbon',
   price: 'Precio',
-  pricePlaceholder: '£35–45',
+  pricePlaceholder: '35–50 €',
   tastingDate: 'Fecha de cata',
   bottleCount: 'Botellas terminadas',
   lastFinished: 'Última terminada',

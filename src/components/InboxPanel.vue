@@ -406,7 +406,7 @@ async function confirmDelete(id, isSent) {
 }
 
 function formatDate(iso) {
-  return new Date(iso).toLocaleDateString(locale.value === 'es' ? 'es-ES' : 'en-GB', { day: 'numeric', month: 'short' })
+  return new Date(iso).toLocaleDateString(locale.value === 'es' ? 'es-ES' : 'en-US', { day: 'numeric', month: 'short' })
 }
 </script>
 

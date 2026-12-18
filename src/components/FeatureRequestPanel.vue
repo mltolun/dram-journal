@@ -159,7 +159,7 @@ const rootEl = ref(null)
 useDialog(rootEl, { onClose: () => emit('close') })
 
 const { submitRequest, loadMyRequests } = useFeatureRequests()
-const { t } = useI18n()
+const { t, locale } = useI18n()
 
 const STATUS_LABELS = computed(() => ({
   open:        t.value.frStatusOpen,
@@ -187,7 +187,7 @@ const descHintVisible = computed(() => form.value.description.length > 0 && !des
 const impactHintVisible = computed(() => form.value.impact.length > 0 && !impactValid.value)
 
 function formatDate(iso) {
-  return new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
+  return new Date(iso).toLocaleDateString(locale.value === 'es' ? 'es-ES' : 'en-US', { day: 'numeric', month: 'short', year: 'numeric' })
 }
 
 async function doSubmit() {
