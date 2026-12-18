@@ -38,8 +38,16 @@
     <!-- Feed list: mixed social + editorial, newest first -->
     <template v-else>
       <div class="feed-toolbar">
+        <div class="feed-lanes" role="group" :aria-label="t.feed">
+          <button type="button" class="feed-lane-btn" :class="{ active: lane === 'all' }" :aria-pressed="lane === 'all'" @click="lane = 'all'">{{ t.feedAllLane }}</button>
+          <button type="button" class="feed-lane-btn" :class="{ active: lane === 'friends' }" :aria-pressed="lane === 'friends'" @click="lane = 'friends'">{{ t.friendsFollowers }}</button>
+          <button type="button" class="feed-lane-btn" :class="{ active: lane === 'news' }" :aria-pressed="lane === 'news'" @click="lane = 'news'">{{ t.feedNewsLane }}</button>
+        </div>
         <button type="button" class="feed-refresh-btn" @click="openSubs">{{ t.friendsFollowers }}</button>
         <button type="button" class="feed-refresh-btn" @click="loadFeed">{{ t.feedRefresh }}</button>
+      </div>
+      <div v-if="rankedFeed.length === 0" class="feed-empty" role="status">
+        <div class="feed-empty-text">{{ t.feedLaneEmpty }}</div>
       </div>
       <div class="feed-list">
 
@@ -49,7 +57,7 @@
           <span>{{ t.feedNoFollowsSub }}</span>
         </div>
 
-        <template v-for="item in filteredFeed" :key="item.id">
+        <template v-for="item in rankedFeed" :key="item.id">
 
           <!-- ── Editorial card ── -->
           <div v-if="item.source === 'editorial'" class="feed-editorial" :class="`feed-editorial--${item.type}`">
@@ -70,6 +78,7 @@
                 <span v-else>{{ item.title }}</span>
               </div>
               <div v-if="item.body" class="feed-editorial-desc">{{ item.body }}</div>
+              <div v-if="matchLabel(item)" class="feed-match-chip">{{ t.feedMatch }} · {{ matchLabel(item) }}</div>
               <div v-if="item.type === 'event' && (item.event_date || item.location)" class="feed-editorial-event-info">
                 <span v-if="item.event_date">{{ formatDate(item.event_date) }}</span>
                 <span v-if="item.event_date && item.location"> · </span>
@@ -142,9 +151,35 @@ import { ATTRS, DEFAULTS } from '../lib/constants.js'
 
 const { feedItems, feedLoading, feedError, displayNames, loadFeed } = useFeed()
 const { t, locale } = useI18n()
-const { insertWhisky } = useWhiskies()
+const { insertWhisky, whiskies } = useWhiskies()
 const { toast } = useToast()
 const savedKeys = ref(new Set())
+const lane = ref('all')
+// Social-first ranking: friends' activity leads; editorial is capped at
+// one card per four social items in the combined lane.
+const rankedFeed = computed(() => {
+  const social = filteredFeed.value.filter((i) => i.source !== 'editorial')
+  const news = filteredFeed.value.filter((i) => i.source === 'editorial')
+  if (lane.value === 'friends') return social
+  if (lane.value === 'news') return news
+  if (!social.length) return news
+  const out = []
+  let n = 0
+  for (const item of social) {
+    out.push(item)
+    if (++n % 4 === 0 && news.length) out.push(news.shift())
+  }
+  out.push(...news)
+  return out
+})
+function matchLabel(item) {
+  const hay = `${item.title || ''} ${item.body || ''}`.toLowerCase()
+  for (const w of whiskies.value) {
+    const d = (w.distillery || '').trim()
+    if (d.length > 3 && hay.includes(d.toLowerCase())) return d
+  }
+  return item.catalogue_distillery || ''
+}
 function openSubs() { subsOpen.value = true }
 function saveKey(item) { return `${(item.whisky_name || '').toLowerCase().trim()}|${(item.whisky_distillery || '').toLowerCase().trim()}` }
 async function saveToWishlist(item) {
@@ -240,7 +275,11 @@ onMounted(loadFeed)
 </script>
 
 <style scoped>
-.feed-toolbar { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+.feed-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+.feed-lanes { display: flex; gap: 4px; }
+.feed-lane-btn { padding: 6px 12px; border-radius: 999px; border: 0.5px solid var(--border); background: none; color: var(--text-secondary); font: inherit; font-size: 0.78rem; cursor: pointer; }
+.feed-lane-btn.active { background: rgba(200,130,42,0.14); border-color: var(--amber); color: var(--amber-light); }
+.feed-match-chip { display: inline-block; margin-top: 8px; font-size: 0.72rem; font-weight: 600; color: var(--amber-light); border: 0.5px solid var(--border-hi); border-radius: 999px; padding: 2px 10px; }
 .feed-save-btn { margin-top: 10px; align-self: flex-start; padding: 7px 14px; border-radius: 999px; border: 0.5px solid var(--amber); background: rgba(200,130,42,0.12); color: var(--amber-light); font: inherit; font-size: 0.75rem; font-weight: 600; cursor: pointer; }
 .feed-save-btn:disabled { opacity: 0.55; cursor: default; }
 .feed-panel {

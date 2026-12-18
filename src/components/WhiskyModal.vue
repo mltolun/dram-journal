@@ -473,6 +473,11 @@
           </div>
           <button type="button" class="catalogue-locked-change" :aria-label="t.changeWhisky" :title="t.changeWhisky" @click="cataloguePicked = null">↩</button>
         </div>
+        <div v-if="cataloguePicked.flavor_method === 'web-research'" class="flavor-provenance">
+          <span>{{ t.profileResearched(formatDate(cataloguePicked.flavor_researched_at), (cataloguePicked.flavor_sources || []).length) }}</span>
+          <a v-for="(src, i) in (cataloguePicked.flavor_sources || []).slice(0, 3)" :key="i" :href="src.url" target="_blank" rel="noopener">{{ src.title || src.url }}</a>
+          <button type="button" class="profile-wrong-btn" @click="reportProfileWrong">{{ t.profileWrong }}</button>
+        </div>
 
         <!-- Tasting fields only for journal -->
         <template v-if="isJournal">
@@ -541,6 +546,7 @@ import { storage } from '../lib/storage.js'
 import { ref, reactive, computed, onMounted, watch, nextTick } from 'vue'
 import { X as XIcon, Pencil as PencilIcon, Check as CheckIcon, GlassWater as GlassWaterIcon, ShoppingCart as ShoppingCartIcon, Star as StarIcon, Package as PackageIcon, Share2 as Share2Icon, Plus as PlusIcon, ChevronDown as ChevronDownIcon } from 'lucide-vue-next'
 import { useWhiskies, localDateISO } from '../composables/useWhiskies.js'
+import { useFeatureRequests } from '../composables/useFeatureRequests.js'
 import { usePhoto } from '../composables/usePhoto.js'
 import { useToast } from '../composables/useToast.js'
 import { useI18n } from '../composables/useI18n.js'
@@ -834,6 +840,21 @@ async function onPhotoSelected(file) {
 
 function onPhotoRemove() {
   clearPhoto()
+}
+
+async function reportProfileWrong() {
+  if (!cataloguePicked.value) return
+  try {
+    await useFeatureRequests().submitRequest({
+      title: `Flavour profile correction: ${cataloguePicked.value.name}`,
+      description: `User flagged the catalogue flavour profile (method=${cataloguePicked.value.flavor_method || 'unknown'}, confidence=${cataloguePicked.value.flavor_confidence ?? 'n/a'}, researched=${cataloguePicked.value.flavor_researched_at || 'n/a'}). Current scores dulzor/ahumado/cuerpo/frutado/especiado: ${[cataloguePicked.value.dulzor, cataloguePicked.value.ahumado, cataloguePicked.value.cuerpo, cataloguePicked.value.frutado, cataloguePicked.value.especiado].join('/')}.`,
+      impact: 'Catalogue data quality',
+    })
+    toast(t.value.profileWrongThanks)
+  } catch (e) {
+    console.error('profile correction failed:', e)
+    toast('⚠ ' + t.value.actionFailed)
+  }
 }
 
 function dismissScanResults() {
@@ -1479,6 +1500,9 @@ async function save() {
   flex-shrink: 0;
 }
 .catalogue-locked-change:hover { opacity: 1; }
+.flavor-provenance { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; margin: 0 0 12px; font-size: 0.78rem; color: var(--text-secondary); }
+.flavor-provenance a { color: var(--amber-light); }
+.profile-wrong-btn { background: none; border: none; color: var(--amber-light); font: inherit; cursor: pointer; text-decoration: underline; padding: 0; }
 
 /* ── Override badge ── */
 .required-mark { color: var(--danger); }

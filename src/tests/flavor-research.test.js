@@ -141,7 +141,7 @@ describe('decideUpdate', () => {
   const base = () => parseExtraction(goodJson({ sources_used: ['S1'] }), sources)
 
   it('applies a confident, sourced, complete profile', () => {
-    expect(decideUpdate(base())).toEqual({ apply: true, why: 'ok' })
+    expect(decideUpdate(base())).toMatchObject({ apply: true, why: 'ok', axes: SCORE_KEYS })
   })
   it('refuses when sources do not describe this expression', () => {
     expect(decideUpdate({ ...base(), found: false }).apply).toBe(false)
@@ -150,9 +150,18 @@ describe('decideUpdate', () => {
     expect(decideUpdate({ ...base(), sources: [] }).apply).toBe(false)
   })
   it('refuses low confidence', () => {
-    const d = decideUpdate({ ...base(), confidence: 0.4 }, { minConfidence: 0.6 })
+    const low = { dulzor: 0.4, ahumado: 0.4, cuerpo: 0.4, frutado: 0.4, especiado: 0.4 }
+    const d = decideUpdate({ ...base(), confidence: 0.4, axisConfidence: low }, { minConfidence: 0.6 })
     expect(d.apply).toBe(false)
     expect(d.why).toMatch(/below/)
+  })
+  it('applies partial axes when overall confidence is low but an axis is sure', () => {
+    const x = base()
+    x.axisConfidence = { ...x.axisConfidence, ahumado: 0.9, dulzor: 0.2 }
+    const d = decideUpdate({ ...x, confidence: 0.4 })
+    expect(d.apply).toBe(true)
+    expect(d.axes).toContain('ahumado')
+    expect(d.axes).not.toContain('dulzor')
   })
   it('refuses incomplete score sets', () => {
     const x = base(); x.scores.frutado = null

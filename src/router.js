@@ -11,6 +11,7 @@ const WishlistShareView = () => import('./views/WishlistShareView.vue')
 const NotFoundView      = () => import('./views/NotFoundView.vue')
 const LegalView         = () => import('./views/LegalView.vue')
 const SampleView        = () => import('./views/SampleView.vue')
+const ProfileView       = () => import('./views/ProfileView.vue')
 
 const BASE_TITLE = 'The Dram Journal'
 
@@ -24,6 +25,7 @@ const routes = [
   { path: '/terms',           component: LegalView,         meta: { title: `Terms – ${BASE_TITLE}`, page: 'terms' } },
   { path: '/help',            component: LegalView,         meta: { title: `Help – ${BASE_TITLE}`, page: 'help' } },
   { path: '/sample',          component: SampleView,        meta: { title: `Sample journal – ${BASE_TITLE}` } },
+  { path: '/u/:userId',       component: ProfileView,       meta: { title: `Public profile – ${BASE_TITLE}` } },
   { path: '/:pathMatch(.*)*', component: NotFoundView,      meta: { title: `Page not found – ${BASE_TITLE}` } },
 ]
 

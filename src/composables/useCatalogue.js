@@ -14,7 +14,8 @@ const NOISE_WORDS = new Set([
 // and getById can never drift apart.
 const CATALOGUE_COLUMNS =
   'id, name, distillery, country, region, type, age, abv, price_band, ' +
-  'photo_url, nose, palate, dulzor, ahumado, cuerpo, frutado, especiado'
+  'photo_url, nose, palate, dulzor, ahumado, cuerpo, frutado, especiado, ' +
+  'flavor_method, flavor_confidence, flavor_sources, flavor_researched_at'
 
 const SEARCH_LIMIT = 30
 

@@ -373,6 +373,7 @@ async function ensureShareUrl() {
 
     shareUrl.value = shareUrlFor(shareId)
     track('share_link_created', {})
+    try { storage.set('dj_share_count', String((parseInt(storage.get('dj_share_count') || '0', 10) || 0) + 1)) } catch {}
     tip.value = t.value.linkPublicDram
   } catch (e) {
     console.error('Could not generate share link:', e)

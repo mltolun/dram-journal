@@ -1,5 +1,9 @@
 /**
- * generate-flavor-profiles.js
+ * generate-flavor-profiles.js  —  DEPRECATED.
+ * Scores from model memory were replaced by the web-grounded pipeline in
+ * research-flavor-profiles.js. This script is kept only for rescuing rows
+ * that pipeline cannot source, and it now REFUSES to touch rows already
+ * marked flavor_method = 'web-research'.
  *
  * Calls Gemma 3 27B via Google AI Studio to generate tasting notes and
  * flavor scores for every whisky in the catalogue table.
@@ -150,7 +154,7 @@ async function main() {
     console.log(`[flavor-profiles] Processing single whisky ID: ${SINGLE_ID}\n`)
     const { data, error } = await sb
       .from('catalogue')
-      .select('id, name, distillery, country, region, age, abv, type')
+      .select('id, name, distillery, country, region, age, abv, type, flavor_method')
       .eq('id', SINGLE_ID)
       .single()
     if (error) throw new Error(`Whisky not found: ${error.message}`)
@@ -163,7 +167,7 @@ async function main() {
       const to = from + Math.min(PAGE_SIZE, BATCH_LIMIT - whiskies.length) - 1
       const { data: page, error } = await sb
         .from('catalogue')
-        .select('id, name, distillery, country, region, age, abv, type')
+        .select('id, name, distillery, country, region, age, abv, type, flavor_method')
         .is('status', null)
         .order('id', { ascending: true })
         .range(from, to)
@@ -194,6 +198,11 @@ async function main() {
     const whisky = whiskies[i]
     const pos    = SINGLE_ID ? whisky.id : (START_OFFSET + i + 1)
     process.stdout.write(`  [${pos}] ${whisky.name}… `)
+
+    if (whisky.flavor_method === 'web-research') {
+      console.log(`✗ skipped — already web-researched (legacy generator must not overwrite)`)
+      continue
+    }
 
     try {
       const prompt   = buildPrompt(whisky)

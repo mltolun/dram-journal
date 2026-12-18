@@ -15,7 +15,7 @@
 import { createClient } from '@supabase/supabase-js'
 import { emailIcon, emailIconImg } from './email-icons.js'
 import { escapeHtml } from './lib/html.js'
-import { APP_URL, appLink, EMAIL_PREFS_URL, wantsEmail } from './lib/email-prefs.js'
+import { APP_URL, appLink, EMAIL_PREFS_URL, wantsEmail, unsubscribeHeaders, recordSend } from './lib/email-prefs.js'
 
 const SUPABASE_URL         = process.env.SUPABASE_URL
 const SUPABASE_SERVICE_KEY = process.env.SUPABASE_SERVICE_KEY
@@ -451,7 +451,7 @@ async function sendEmail(to, subject, html, text) {
       'Content-Type': 'application/json',
       'Authorization': `Bearer ${RESEND_API_KEY}`,
     },
-    body: JSON.stringify({ from: EMAIL_FROM, to: [to], subject, html, text }),
+    body: JSON.stringify({ from: EMAIL_FROM, to: [to], subject, html, text, headers: unsubscribeHeaders(to, 'activity'), tags: [{ name: 'kind', value: 'activity' }] }),
   })
 
   if (!res.ok) {
@@ -555,6 +555,10 @@ async function main() {
         console.warn(`   ⚠ Unknown notification type: ${n.type} — skipping`)
       }
 
+      const KNOWN = ['follow_request', 'follow_accepted', 'direct_message', 'badge_earned']
+      if (!optedOut.has(n.to_email) && (KNOWN.includes(n.type) || n.type.startsWith('feature_request_'))) {
+        await recordSend(sb, n.to_email, n.type === 'badge_earned' ? 'reminders' : 'activity')
+      }
       processed.push(n.id)
 
       // Delete immediately after a successful send so a crash or workflow
@@ -607,6 +611,7 @@ async function main() {
           featureRequestHtml(p.status, p.feature_title || 'Your request', p.admin_note || ''),
           featureRequestText(p.status, p.feature_title || 'Your request', p.admin_note || ''),
         )
+        await recordSend(sb, msg.recipient_email, 'activity')
         // Mark as sent by patching email_sent into the payload
         await sb
           .from('direct_messages')

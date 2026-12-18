@@ -1,0 +1,122 @@
+[
+  {
+    "name": "Ardbeg Ten",
+    "distillery": "Ardbeg",
+    "age": "10",
+    "scores": {
+      "dulzor": 1,
+      "ahumado": 5,
+      "cuerpo": 3,
+      "frutado": 1,
+      "especiado": 3
+    }
+  },
+  {
+    "name": "Lagavulin 16",
+    "distillery": "Lagavulin",
+    "age": "16",
+    "scores": {
+      "dulzor": 2,
+      "ahumado": 4,
+      "cuerpo": 4,
+      "frutado": 2,
+      "especiado": 3
+    }
+  },
+  {
+    "name": "Glenfarclas 105",
+    "distillery": "Glenfarclas",
+    "age": "105",
+    "scores": {
+      "dulzor": 4,
+      "ahumado": 0,
+      "cuerpo": 5,
+      "frutado": 4,
+      "especiado": 3
+    }
+  },
+  {
+    "name": "The Macallan 12 Sherry Oak",
+    "distillery": "Macallan",
+    "age": "12",
+    "scores": {
+      "dulzor": 4,
+      "ahumado": 0,
+      "cuerpo": 4,
+      "frutado": 4,
+      "especiado": 3
+    }
+  },
+  {
+    "name": "Yamazaki 12",
+    "distillery": "Yamazaki",
+    "age": "12",
+    "scores": {
+      "dulzor": 3,
+      "ahumado": 0,
+      "cuerpo": 2,
+      "frutado": 4,
+      "especiado": 3
+    }
+  },
+  {
+    "name": "Redbreast 12",
+    "distillery": "Midleton",
+    "age": "12",
+    "scores": {
+      "dulzor": 4,
+      "ahumado": 0,
+      "cuerpo": 3,
+      "frutado": 4,
+      "especiado": 3
+    }
+  },
+  {
+    "name": "Talisker 10",
+    "distillery": "Talisker",
+    "age": "10",
+    "scores": {
+      "dulzor": 3,
+      "ahumado": 3,
+      "cuerpo": 3,
+      "frutado": 2,
+      "especiado": 4
+    }
+  },
+  {
+    "name": "Highland Park 12",
+    "distillery": "Highland Park",
+    "age": "12",
+    "scores": {
+      "dulzor": 3,
+      "ahumado": 2,
+      "cuerpo": 3,
+      "frutado": 3,
+      "especiado": 3
+    }
+  },
+  {
+    "name": "Bunnahabhain 12",
+    "distillery": "Bunnahabhain",
+    "age": "12",
+    "scores": {
+      "dulzor": 3,
+      "ahumado": 0,
+      "cuerpo": 3,
+      "frutado": 3,
+      "especiado": 2
+    }
+  },
+  {
+    "name": "Springbank 10",
+    "distillery": "Springbank",
+    "age": "10",
+    "scores": {
+      "dulzor": 2,
+      "ahumado": 2,
+      "cuerpo": 3,
+      "frutado": 3,
+      "especiado": 3
+    }
+  }
+]

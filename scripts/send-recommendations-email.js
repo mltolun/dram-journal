@@ -11,6 +11,7 @@
  */
 
 import { escapeHtml, safeImageUrl, photoHostsFromEnv } from './lib/html.js'
+import { unsubscribeHeaders } from './lib/email-prefs.js'
 import { appLink, EMAIL_PREFS_URL } from './lib/email-prefs.js'
 
 const RESEND_API_KEY = process.env.RESEND_API_KEY
@@ -53,6 +54,7 @@ const STRINGS = {
     addedToJournal:   'Added to journal',
     loggedAnotherDram:'Logged another dram',
     subject:          'Your weekly dram update — The Dram Journal',
+    subjectNamed:     (name, n) => n > 0 ? `${name} + ${n} from friends — your weekly dram update` : `${name} — your weekly dram update`,
     txtHeader:        'THE DRAM JOURNAL — WEEKLY UPDATE',
     txtPicksHdr:      'YOUR PICKS THIS WEEK',
     txtPicksIntro:    "Based on your tasting journal, here are 3 personalised whisky recommendations:",
@@ -83,6 +85,7 @@ const STRINGS = {
     addedToJournal:   'Añadió al diario',
     loggedAnotherDram:'Registró otro dram',
     subject:          'Tu actualización semanal — The Dram Journal',
+    subjectNamed:     (name, n) => n > 0 ? `${name} + ${n} de amigos — tu actualización semanal` : `${name} — tu actualización semanal`,
     txtHeader:        'THE DRAM JOURNAL — ACTUALIZACIÓN SEMANAL',
     txtPicksHdr:      'TUS SELECCIONES ESTA SEMANA',
     txtPicksIntro:    'Basado en tu diario de catas, aquí tienes 3 recomendaciones de whisky personalizadas:',
@@ -634,7 +637,7 @@ export async function sendWeeklyEmail(toEmail, recs, followerActivity, authorEma
   const html = buildEmailHtml(recs, followerActivity, authorEmailMap, generatedAt)
   const text = buildEmailText(recs, followerActivity, authorEmailMap, generatedAt)
 
-  const subject = _s.subject
+  const subject = recs?.[0]?.name ? (_s.subjectNamed?.(recs[0].name, followerActivity?.length || 0) || _s.subject) : _s.subject
 
   const res = await fetch('https://api.resend.com/emails', {
     method: 'POST',
@@ -642,7 +645,7 @@ export async function sendWeeklyEmail(toEmail, recs, followerActivity, authorEma
       'Content-Type': 'application/json',
       'Authorization': `Bearer ${RESEND_API_KEY}`,
     },
-    body: JSON.stringify({ from: EMAIL_FROM, to: [toEmail], subject, html, text }),
+    body: JSON.stringify({ from: EMAIL_FROM, to: [toEmail], subject, html, text, headers: unsubscribeHeaders(toEmail, 'weekly'), tags: [{ name: 'kind', value: 'weekly' }] }),
   })
 
   const data = await res.json()

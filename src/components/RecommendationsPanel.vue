@@ -77,7 +77,25 @@ const recsError       = ref(false)
 
 const dismissedNames = ref(new Set())
 const visibleRecs = computed(() => recommendations.value.filter(r => !dismissedNames.value.has(r.name)))
-function dismissRec(rec) { dismissedNames.value = new Set([...dismissedNames.value, rec.name]) }
+
+// Feedback loop: every shown/added/dismissed pick is recorded so the
+// weekly job never repeats itself and can measure add-rate.
+async function logImpression(rec, action) {
+  if (!currentUser.value || !rec?.catalogue_id) return
+  try {
+    await sb.from('rec_impressions').insert({
+      user_id: currentUser.value.id,
+      catalogue_id: rec.catalogue_id,
+      whisky_name: rec.name,
+      action,
+    })
+  } catch { /* table may not exist yet (migration pending) — never block UI */ }
+}
+
+function dismissRec(rec) {
+  dismissedNames.value = new Set([...dismissedNames.value, rec.name])
+  logImpression(rec, 'dismissed_other')
+}
 
 const generatedDate = computed(() => {
   if (!generatedAt.value) return ''
@@ -101,6 +119,7 @@ async function load() {
     if (data) {
       recommendations.value = data.payload ?? []
       generatedAt.value     = data.generated_at
+      for (const rec of recommendations.value) logImpression(rec, 'shown')
     }
   } catch (e) {
     console.error('recommendations load failed:', e)
@@ -148,6 +167,7 @@ async function addToWishlist(rec, index) {
       ...Object.fromEntries(ATTRS.map(a => [a, rec[a] ?? DEFAULTS[a]])),
     })
     addedIds.value = new Set([...addedIds.value, index])
+    logImpression({ ...rec, catalogue_id: catalogueId }, 'added')
     toast(t.value.whiskyAdded(rec.name))
   } catch (e) {
     console.error('add recommendation to wishlist failed:', e)

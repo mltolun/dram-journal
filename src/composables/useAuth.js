@@ -6,6 +6,14 @@ import { appUrl } from '../lib/links.js'
 
 export const currentUser = ref(null)
 
+function syncTimezoneFromUser(user) {
+  if (!user || user.user_metadata?.timezone) return
+  try {
+    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone
+    if (tz) Promise.resolve(sb.auth.updateUser({ data: { timezone: tz } })).catch(() => {})
+  } catch { /* best-effort metadata sync */ }
+}
+
 async function syncLocaleFromUser(user) {
   const storedLocale = user?.user_metadata?.locale
   if (storedLocale && ['en', 'es'].includes(storedLocale)) {
@@ -27,6 +35,7 @@ export function useAuth() {
     const { data, error } = await sb.auth.signInWithPassword({ email, password })
     if (error) throw error
     currentUser.value = data.user
+    syncTimezoneFromUser(data.user)
     await syncLocaleFromUser(data.user)
     return data.user
   }
@@ -86,6 +95,7 @@ export function useAuth() {
     const { data: { session } } = await sb.auth.getSession()
     if (session) {
       currentUser.value = session.user
+      syncTimezoneFromUser(session.user)
       await syncLocaleFromUser(session.user)
     }
     return session

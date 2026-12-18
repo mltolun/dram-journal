@@ -24,7 +24,7 @@ import { createClient } from '@supabase/supabase-js'
 import { createTinyFishClient, QuotaError } from './lib/tinyfish.js'
 import {
   buildSearchQuery, rankHits, gatherSources, buildExtractionPrompt, parseExtraction,
-  decideUpdate, toCatalogueUpdate, toResearchedNoChange,
+  decideUpdate, toCatalogueUpdate, toResearchedNoChange, expressionMatches,
 } from './lib/flavor.js'
 
 const env = process.env
@@ -45,7 +45,7 @@ const GEMINI_MODEL    = 'gemma-4-26b-a4b-it'   // gemini-3.8-flash allows only 5
 const GEMINI_SLEEP_MS = 3000   // ~20 requests/min, well inside Gemma's free limits
 
 const COLUMNS = 'id, name, distillery, country, region, type, age, abv, nose, palate, ' +
-  'dulzor, ahumado, cuerpo, frutado, especiado, flavor_researched_at'
+  'dulzor, ahumado, cuerpo, frutado, especiado, flavor_researched_at, flavor_previous, flavor_method, flavor_model'
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
@@ -101,14 +101,25 @@ async function loadBatch(nowIso) {
 async function save(w, patch) {
   if (DRY_RUN) return
   const { error } = await sb.from('catalogue').update(patch).eq('id', w.id)
-  if (error) throw error
+  if (error) {
+    // Pre-migration databases lack flavor_history/flavor_model columns:
+    // retry once without them instead of failing the whole batch.
+    if (/flavor_history|flavor_model/.test(error.message || '')) {
+      const { flavor_history, flavor_model, ...rest } = patch
+      const { error: retryError } = await sb.from('catalogue').update(rest).eq('id', w.id)
+      if (retryError) throw retryError
+      return
+    }
+    throw error
+  }
 }
 
-async function researchOne(w, nowIso) {
+export async function researchOne(w, nowIso) {
   const hits = rankHits(await tinyfish.search(buildSearchQuery(w), { numResults: 6 }), w)
-  const sources = await gatherSources(hits, (urls) => tinyfish.fetchText(urls), {
+  const gathered = await gatherSources(hits, (urls) => tinyfish.fetchText(urls), {
     wave: PAGES_PER_WHISKY, maxPages: MAX_PAGES_PER_WHISKY, minSources: MIN_SOURCES,
   })
+  const sources = gathered.filter((src) => expressionMatches(w, src))
 
   if (sources.length === 0) {
     await save(w, toResearchedNoChange({ confidence: null, sources: [] }, nowIso))
@@ -121,7 +132,7 @@ async function researchOne(w, nowIso) {
   const decision = decideUpdate(x, { minConfidence: MIN_CONFIDENCE })
 
   if (decision.apply) {
-    await save(w, toCatalogueUpdate(x, w, nowIso))
+    await save(w, toCatalogueUpdate(x, w, nowIso, { decision, model: GEMINI_MODEL }))
     return { outcome: 'updated', x, scores: x.scores }
   }
   await save(w, toResearchedNoChange(x, nowIso))
@@ -167,7 +178,8 @@ async function main() {
   console.log('\n[research] done:', JSON.stringify(tally))
 }
 
-main().catch((err) => {
+const isMain = process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).href
+if (isMain) main().catch((err) => {
   console.error('[research] fatal:', err)
   process.exit(1)
 })

@@ -22,7 +22,7 @@
 
 import { createClient } from '@supabase/supabase-js'
 import { sendReengagementEmail } from './send-reengagement-email.js'
-import { wantsEmail } from './lib/email-prefs.js'
+import { wantsEmail, recordSend, sentToday } from './lib/email-prefs.js'
 
 const SUPABASE_URL         = process.env.SUPABASE_URL
 const SUPABASE_SERVICE_KEY = process.env.SUPABASE_SERVICE_KEY
@@ -270,7 +270,8 @@ async function main() {
       }
 
       try {
-        await sendReengagementEmail(email, 'onboarding', {}, locale)
+        await sendReengagementEmail(email, 'onboarding', { stage: Math.min(2, existingRec.reengagement_emails_sent ?? 0) }, locale)
+        await recordSend(sb, email, 'reminders', userId)
         await sb.from('user_streaks').upsert({
           user_id:                   userId,
           current_streak:            0,
@@ -414,6 +415,13 @@ async function main() {
       continue
     }
 
+    // Global frequency budget: at most one non-urgent e-mail per day across
+    // all streams (weekly digest wins; streak warnings are exempt).
+    if (emailType !== 'streak_warning' && (await sentToday(sb, email))) {
+      skip(email, 'global budget (already emailed today)')
+      continue
+    }
+
     // Atomically claim the send slot so overlapping runs (daily cron + manual
     // workflow_dispatch) can't both pass the frequency cap. Requires the
     // claim_reengagement_slot RPC (supabase/migrations/20260801_security_and_sync.sql).
@@ -433,6 +441,7 @@ async function main() {
 
     try {
       await sendReengagementEmail(email, emailType, payload, locale)
+      await recordSend(sb, email, 'reminders', userId)
 
       // Persist send state (the slot's last_reengagement_sent_at was set by the claim)
       const update = {

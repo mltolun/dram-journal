@@ -49,6 +49,18 @@
         </div>
       </div>
 
+      <!-- Monthly quest -->
+      <div class="stats-section" v-if="quest">
+        <div class="stats-section-label">{{ t.questTitle }}</div>
+        <div class="quest-card" :class="{ done: quest.done }">
+          <div class="quest-text">{{ t[quest.id]?.(quest.current, quest.target) ?? '' }}</div>
+          <div class="badge-progress" role="progressbar" :aria-valuenow="quest.current" aria-valuemin="0" :aria-valuemax="quest.target" :aria-label="t.questTitle">
+            <div class="badge-progress-track"><div class="badge-progress-fill" :style="{ width: (quest.target ? quest.current / quest.target * 100 : 0) + '%' }"></div></div>
+            <div class="badge-progress-text">{{ quest.current }}/{{ quest.target }}</div>
+          </div>
+        </div>
+      </div>
+
       <!-- Achievements -->
       <div class="stats-section">
         <div class="stats-section-label">{{ t.statsAchievements }}</div>
@@ -74,7 +86,9 @@
                   <div class="badge-progress-text">{{ b.current }}/{{ b.target }}</div>
                 </div>
               </template>
-              <div v-else class="badge-earned-label">{{ t.statsEarned }}</div>
+              <div v-else class="badge-earned-label">{{ t.statsEarned }}
+                <button type="button" class="badge-share-btn" @click="shareBadge(b)">{{ t.shareBadge }}</button>
+              </div>
             </div>
           </div>
         </div>
@@ -130,6 +144,15 @@
         </div>
       </div>
 
+      <div class="public-profile">
+        <label class="public-profile-label">
+          <input type="checkbox" :checked="publicProfile" @change="togglePublicProfile">
+          {{ t.publicProfile }}
+        </label>
+        <p class="public-profile-hint">{{ t.publicProfileHint }}</p>
+        <button v-if="publicProfile" type="button" class="badge-share-btn" @click="copyProfileLink">{{ t.shareBadge }}</button>
+      </div>
+
       <div class="stats-footer">{{ t.statsFooter }}</div>
     </div>
   </div>
@@ -148,6 +171,9 @@ const BADGE_ICON_MAP = { GlassWater, Hash, Trophy, Globe, Flame, Star, FlaskConi
 import { journal, syncStatus } from '../composables/useWhiskies.js'
 import { useBadges } from '../composables/useBadges.js'
 import { useI18n } from '../composables/useI18n.js'
+import { sb } from '../lib/supabase.js'
+import { currentUser } from '../composables/useAuth.js'
+import { useToast } from '../composables/useToast.js'
 import { useDialog } from '../composables/useDialog.js'
 import FlavorWheel from './FlavorWheel.vue'
 
@@ -156,8 +182,36 @@ const emit = defineEmits(['close'])
 const rootEl = ref(null)
 useDialog(rootEl, { onClose: () => emit('close') })
 
-const { badges, earnedCount, passport, flavorProfile, continentPassport } = useBadges()
+const { badges, earnedCount, passport, flavorProfile, continentPassport, quest } = useBadges()
 const { t } = useI18n()
+const { toast } = useToast()
+const publicProfile = computed(() => currentUser.value?.user_metadata?.public_profile === true || currentUser.value?.user_metadata?.public_profile === 'true')
+async function togglePublicProfile(e) {
+  const on = e.target.checked
+  try {
+    const { error } = await sb.auth.updateUser({ data: { public_profile: on } })
+    if (error) throw error
+    if (currentUser.value) currentUser.value = { ...currentUser.value, user_metadata: { ...(currentUser.value.user_metadata || {}), public_profile: on } }
+  } catch (err) {
+    console.error('public profile toggle failed:', err)
+    e.target.checked = !on
+  }
+}
+function copyProfileLink() {
+  const url = `${location.origin}/u/${currentUser.value?.id}`
+  navigator.clipboard?.writeText(url).then(() => toast(t.value.linkCopied)).catch(() => {})
+}
+
+async function shareBadge(b) {
+  const text = t.value.badgeSharedText?.(t.value.badges[b.id]?.name ?? b.name) || b.name
+  const url = `${location.origin}/app`
+  try {
+    if (navigator.share) { await navigator.share({ title: 'The Dram Journal', text, url }); return }
+    throw new Error('no web share')
+  } catch {
+    try { await navigator.clipboard.writeText(`${text} ${url}`); toast(t.value.linkCopied) } catch {}
+  }
+}
 
 const ratedCount = computed(() => journal.value.filter(w => w.rating != null).length)
 const avgRating = computed(() => {
@@ -420,6 +474,13 @@ function continentLabel(continent) {
   line-height: 1.4;
 }
 
+.public-profile { border-top: 0.5px solid var(--border); padding-top: 16px; margin-bottom: 12px; }
+.public-profile-label { display: flex; gap: 8px; align-items: center; font-size: 0.85rem; font-weight: 600; cursor: pointer; }
+.public-profile-hint { font-size: 0.78rem; color: var(--text-secondary); margin: 6px 0 8px; line-height: 1.5; }
+.quest-card { border: 0.5px solid var(--border-hi); border-radius: var(--radius-md, 12px); padding: 14px 16px; background: rgba(200,130,42,0.06); }
+.quest-card.done { border-color: var(--success); }
+.quest-text { font-size: 0.9rem; font-weight: 600; margin-bottom: 10px; }
+.badge-share-btn { margin-left: 8px; background: none; border: 0.5px solid var(--border-hi); border-radius: 999px; color: var(--amber-light); font: inherit; font-size: 0.72rem; padding: 2px 10px; cursor: pointer; }
 .badge-earned-label {
   font-family: 'JetBrains Mono', monospace;
   font-size:0.75rem;

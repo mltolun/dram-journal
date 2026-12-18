@@ -134,10 +134,12 @@ RULES
 - Scores are integers 0-5. dulzor = sweetness; ahumado = smoke or peat; cuerpo = body and mouthfeel weight; frutado = fruitiness; especiado = spice (pepper, ginger, cinnamon, oak spice).
 - 0 = described as absent (for example "unpeated" means ahumado 0), 3 = clearly present, 5 = dominant. Use null only when the sources say nothing at all about that dimension.
 - confidence from 0 to 1: 0.9 or more when two or more sources agree on this expression, about 0.6 for one clear source, below 0.5 if unsure.
+- axis_confidence: same 0-1 scale per score axis (dulzor, ahumado, cuerpo, frutado, especiado); use null scores with low confidence when a dimension is unstated.
+- Scale anchors: ahumado 0 = unpeated, 2 = detectable smoke, 5 = medicinal/dominant peat. dulzor 5 = overtly honeyed/sherry-sweet. cuerpo 5 = cask-strength weight. especiado counts pepper/ginger/oak spice, not smoke heat.
 - sources_used: list only the source ids (S1, S2, …) you actually relied on.
 
 Return ONLY JSON, no markdown:
-{"found": true or false, "confidence": 0.0-1.0, "nose": "2-4 aroma words, comma separated", "palate": "2-4 taste words, comma separated", "scores": {"dulzor": 0-5 or null, "ahumado": 0-5 or null, "cuerpo": 0-5 or null, "frutado": 0-5 or null, "especiado": 0-5 or null}, "sources_used": ["S1"], "reason": "one short sentence"}
+{"found": true or false, "confidence": 0.0-1.0, "axis_confidence": {"dulzor": 0.0-1.0, "ahumado": 0.0-1.0, "cuerpo": 0.0-1.0, "frutado": 0.0-1.0, "especiado": 0.0-1.0}, "nose": "2-4 aroma words, comma separated", "palate": "2-4 taste words, comma separated", "scores": {"dulzor": 0-5 or null, "ahumado": 0-5 or null, "cuerpo": 0-5 or null, "frutado": 0-5 or null, "especiado": 0-5 or null}, "sources_used": ["S1"], "reason": "one short sentence"}
 
 SOURCES
 ${blocks}`
@@ -172,10 +174,15 @@ export function parseExtraction(raw, sources) {
     .map((s) => ({ url: s.url, title: s.title }))
 
   const scores = Object.fromEntries(SCORE_KEYS.map((k) => [k, clampScore(j.scores?.[k])]))
+  const overall = clamp01(j.confidence)
+  const axisConfidence = Object.fromEntries(
+    SCORE_KEYS.map((k) => [k, j.axis_confidence?.[k] != null ? clamp01(j.axis_confidence[k]) : overall]),
+  )
 
   return {
     found: j.found === true,
-    confidence: clamp01(j.confidence),
+    confidence: overall,
+    axisConfidence,
     nose: str(j.nose),
     palate: str(j.palate),
     scores,
@@ -185,12 +192,52 @@ export function parseExtraction(raw, sources) {
 }
 
 export function decideUpdate(x, { minConfidence = 0.6 } = {}) {
-  if (!x.found) return { apply: false, why: 'sources do not describe this expression' }
-  if (x.sources.length === 0) return { apply: false, why: 'no usable sources cited' }
-  if (x.confidence < minConfidence) return { apply: false, why: `confidence ${x.confidence} below ${minConfidence}` }
-  const missing = SCORE_KEYS.filter((k) => x.scores[k] === null)
-  if (missing.length) return { apply: false, why: `missing scores: ${missing.join(', ')}` }
-  return { apply: true, why: 'ok' }
+  if (!x.found) return { apply: false, why: 'sources do not describe this expression', axes: [] }
+  if (x.sources.length === 0) return { apply: false, why: 'no usable sources cited', axes: [] }
+  const confOf = (k) => x.axisConfidence?.[k] ?? x.confidence
+  const axes = SCORE_KEYS.filter((k) => x.scores[k] !== null && confOf(k) >= minConfidence)
+  if (!axes.length) {
+    return { apply: false, why: `confidence ${x.confidence} below ${minConfidence} on every axis`, axes }
+  }
+  const missing = SCORE_KEYS.filter((k) => !axes.includes(k))
+  return {
+    apply: true,
+    why: missing.length ? `partial: missing ${missing.join(', ')}` : 'ok',
+    axes,
+    applyNosePalate: x.confidence >= minConfidence,
+  }
+}
+
+/**
+ * Programmatic expression-identity pre-check (run before the model call):
+ * a source is only usable when it plausibly describes THIS expression —
+ * it names the distillery (or a distinctive name token) and, when both
+ * sides state ABV, the strengths agree. Deliberately conservative:
+ * silent sources pass, contradictory ones are dropped.
+ */
+export function expressionMatches(w, source) {
+  const hay = stripAccents(`${source.title || ''} ${String(source.text || '').slice(0, 2500)}`.toLowerCase())
+  const distWords = stripAccents(str(w.distillery).toLowerCase()).split(/[^a-z0-9]+/).filter((t) => t.length > 2)
+  const tokens = nameTokens(w)
+  const hasIdentity =
+    distWords.some((t) => hay.includes(t)) || tokens.some((t) => hay.includes(t))
+  if (!hasIdentity) return false
+  const wantAge = String(w.age || '').match(/\d+/)
+  if (wantAge && distWords.length) {
+    const ageNear = new RegExp(`\\b${wantAge[0]}\\b`)
+    if (!ageNear.test(hay) && !tokens.some((t) => t === wantAge[0])) {
+      // No age stated anywhere near the identity: only reject when the
+      // source clearly discusses a different age statement.
+      const otherAge = hay.match(/\b(\d{1,2})\s*(?:year|yo|yr)/)
+      if (otherAge && otherAge[1] !== wantAge[0]) return false
+    }
+  }
+  const wantAbv = parseFloat(String(w.abv || '').replace(',', '.'))
+  if (Number.isFinite(wantAbv)) {
+    const m = hay.match(/(\d{2}(?:\.\d)?)\s*%\s*(?:abv|alc)/) || hay.match(/abv[^0-9]{0,6}(\d{2}(?:\.\d)?)/)
+    if (m && Math.abs(parseFloat(m[1]) - wantAbv) > 2) return false
+  }
+  return true
 }
 
 /** The row we overwrite, kept so a bad run can be reverted. */
@@ -207,17 +254,27 @@ export function snapshot(w, nowIso) {
   }
 }
 
-export function toCatalogueUpdate(x, w, nowIso) {
+export function toCatalogueUpdate(x, w, nowIso, { decision = null, model = null } = {}) {
+  const axes = decision?.axes?.length ? decision.axes : SCORE_KEYS.filter((k) => x.scores[k] !== null)
+  const prevEntries = Array.isArray(w.flavor_previous) ? w.flavor_previous
+    : w.flavor_previous ? [w.flavor_previous] : []
+  const snap = snapshot(w, nowIso)
   return {
-    ...Object.fromEntries(SCORE_KEYS.map((k) => [k, x.scores[k]])),
-    nose: x.nose || w.nose || null,
-    palate: x.palate || w.palate || null,
+    ...Object.fromEntries(axes.map((k) => [k, x.scores[k]])),
+    ...(decision?.applyNosePalate === false ? {} : {
+      nose: x.nose || w.nose || null,
+      palate: x.palate || w.palate || null,
+    }),
     status: true,
     flavor_method: 'web-research',
     flavor_sources: x.sources,
     flavor_confidence: x.confidence,
+    ...(model ? { flavor_model: model } : {}),
     flavor_researched_at: nowIso,
-    flavor_previous: snapshot(w, nowIso),
+    // Single-slot snapshot kept for compatibility; full history (capped)
+    // lives in flavor_history, newest first.
+    flavor_previous: snap,
+    flavor_history: [{ ...snap, method: w.flavor_method ?? null, model: w.flavor_model ?? null }, ...prevEntries].slice(0, 10),
   }
 }
 

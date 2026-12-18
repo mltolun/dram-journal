@@ -249,13 +249,34 @@ async function fetchFeed(feed) {
 async function loadExistingUrls() {
   const { data, error } = await sb
     .from('editorial_feed')
-    .select('source_url')
+    .select('source_url, title')
+    .order('published_at', { ascending: false })
+    .limit(500)
 
   if (error) {
     console.warn('  [dedup] Could not load existing URLs:', error.message)
-    return new Set()
+    return { urls: new Set(), titles: [] }
   }
-  return new Set((data || []).map(r => r.source_url).filter(Boolean))
+  return {
+    urls: new Set((data || []).map(r => r.source_url).filter(Boolean)),
+    titles: (data || []).map(r => titleTokens(r.title)).filter(t => t.size >= 3),
+  }
+}
+
+const TITLE_STOP = new Set(['the', 'a', 'an', 'of', 'to', 'in', 'on', 'and', 'for', 'its', 'it', 'is', 'at'])
+function titleTokens(title) {
+  return new Set(String(title || '').toLowerCase().replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter((t) => t.length > 2 && !TITLE_STOP.has(t)))
+}
+function isDuplicateTitle(title, existingTokenSets) {
+  const mine = titleTokens(title)
+  if (mine.size < 3) return false
+  for (const other of existingTokenSets) {
+    let inter = 0
+    for (const t of mine) if (other.has(t)) inter++
+    const union = mine.size + other.size - inter
+    if (union && inter / union >= 0.55) return true
+  }
+  return false
 }
 
 // ── Age gate ──────────────────────────────────────────────────────────────────
@@ -297,8 +318,15 @@ async function main() {
 
   await pruneOldItems()
 
-  const existingUrls = await loadExistingUrls()
-  console.log(`  [dedup] ${existingUrls.size} existing URLs loaded`)
+  const { urls: existingUrls, titles: existingTitles } = await loadExistingUrls()
+  console.log(`  [dedup] ${existingUrls.size} existing URLs, ${existingTitles.length} titles loaded`)
+
+  // Catalogue distilleries for the "matches your shelves" bridge chip.
+  let catalogueDistilleries = []
+  try {
+    const { data: catRows } = await sb.from('catalogue').select('distillery')
+    catalogueDistilleries = [...new Set((catRows || []).map((r) => r.distillery).filter(Boolean))]
+  } catch { /* chip is best-effort */ }
 
   const toInsert = []
   const ageCutoff = new Date(Date.now() - MAX_AGE_MS)
@@ -312,8 +340,12 @@ async function main() {
       if (!item.link) continue
       if (existingUrls.has(item.link)) continue
       if (!isFresh(item)) continue
+      if (isDuplicateTitle(item.title, existingTitles)) continue
 
       const type = classify(item, feed.defaultType)
+      const haystack = `${item.title} ${item.description || ''}`.toLowerCase()
+      const catalogueDistillery =
+        catalogueDistilleries.find((d) => d.length > 3 && haystack.includes(d.toLowerCase())) || null
 
       toInsert.push({
         type,
@@ -323,12 +355,14 @@ async function main() {
         source_url:   item.link,
         published_at: item.pubDate?.toISOString() ?? new Date().toISOString(),
         // Set expiry: news/announcements expire after 14 days, events after 30
+        catalogue_distillery: catalogueDistillery,
         expires_at:   type === 'event'
           ? new Date(Date.now() + 30 * 86_400_000).toISOString()
           : new Date(Date.now() + 14 * 86_400_000).toISOString(),
       })
 
       existingUrls.add(item.link) // prevent cross-feed duplicates in the same run
+      existingTitles.push(titleTokens(item.title))
       taken++
     }
   }
@@ -345,7 +379,11 @@ async function main() {
   let inserted = 0
   for (let i = 0; i < toInsert.length; i += BATCH) {
     const batch = toInsert.slice(i, i + BATCH)
-    const { error } = await sb.from('editorial_feed').upsert(batch, { onConflict: 'source_url', ignoreDuplicates: true })
+    let { error } = await sb.from('editorial_feed').upsert(batch, { onConflict: 'source_url', ignoreDuplicates: true })
+    if (error && /catalogue_distillery/.test(error.message || '')) {
+      const stripped = batch.map(({ catalogue_distillery, ...rest }) => rest)
+      ;({ error } = await sb.from('editorial_feed').upsert(stripped, { onConflict: 'source_url', ignoreDuplicates: true }))
+    }
     if (error) {
       console.error(`  [insert] Batch ${i / BATCH + 1} error: ${error.message}`)
     } else {

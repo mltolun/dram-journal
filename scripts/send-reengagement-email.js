@@ -15,6 +15,7 @@
  */
 
 import { emailIcon, emailIconImg } from './email-icons.js'
+import { unsubscribeHeaders } from './lib/email-prefs.js'
 import { escapeHtml } from './lib/html.js'
 import { APP_URL, appLink, EMAIL_PREFS_URL } from './lib/email-prefs.js'
 
@@ -78,6 +79,10 @@ const STRINGS = {
     // Onboarding
     onboardingTag:      '✦ Start your journey',
     onboardingHeadline: 'Log your first dram',
+    onboarding2Headline: 'Try the bottle scanner',
+    onboarding2Body:     'Point your camera at any label and we will identify the whisky and fill in the details — no typing required. Or search the catalogue by name.',
+    onboarding3Headline: 'Import your existing list',
+    onboarding3Body:     'Already tracking bottles somewhere else? Export a CSV and import it from the avatar menu — your whole shelf moves over in seconds.',
     onboardingBody:     'Your journal is ready — just add your first whisky to get started. No tasting notes required; a name and a rating is all it takes.',
     onboardingBadgeTag: '✦ First badge waiting',
     onboardingBadgeBody:'Log one whisky to earn',
@@ -88,6 +93,8 @@ const STRINGS = {
     onboardingTxtBadge: 'Log one whisky to earn the First Dram badge',
     // Subjects
     subjectStreak:    (streak, label) => `Your ${streak}-week streak ends ${label} — The Dram Journal`,
+    subjectOnboarding2: 'Photograph a label — we do the typing',
+    subjectOnboarding3: 'Bring your whole shelf with you',
     subjectBadge:     (icon, rem, plural, name) => `${icon} You're ${rem} dram${plural} from ${name} — The Dram Journal`,
     subjectLapsed:    'While you were away — The Dram Journal',
     subjectFinal:     'Your journal is still here — The Dram Journal',
@@ -144,6 +151,10 @@ const STRINGS = {
     // Onboarding
     onboardingTag:      '✦ Comienza tu camino',
     onboardingHeadline: 'Registra tu primer dram',
+    onboarding2Headline: 'Prueba el escáner de botellas',
+    onboarding2Body:     'Apunta tu cámara a cualquier etiqueta e identificaremos el whisky rellenando los datos — sin teclear nada. O busca en el catálogo por nombre.',
+    onboarding3Headline: 'Importa tu lista actual',
+    onboarding3Body:     '¿Ya llevas tus botellas en otro sitio? Exporta un CSV e impórtalo desde el menú de avatar: toda tu estantería se mueve en segundos.',
     onboardingBody:     'Tu diario está listo — solo añade tu primer whisky para empezar. No hacen falta notas de cata; basta con el nombre y una valoración.',
     onboardingBadgeTag: '✦ Primera insignia esperando',
     onboardingBadgeBody:'Registra un whisky para ganar',
@@ -154,6 +165,8 @@ const STRINGS = {
     onboardingTxtBadge: 'Registra un whisky para ganar la insignia Primer Dram',
     // Subjects
     subjectStreak:    (streak, label) => `Tu racha de ${streak} semanas termina ${label} — The Dram Journal`,
+    subjectOnboarding2: 'Fotografía una etiqueta — nosotros escribimos',
+    subjectOnboarding3: 'Trae toda tu estantería contigo',
     subjectBadge:     (icon, rem, plural, name) => `${icon} Te faltan ${rem} dram${plural} para ${name} — The Dram Journal`,
     subjectLapsed:    'Mientras estabas fuera — The Dram Journal',
     subjectFinal:     'Tu diario te espera — The Dram Journal',
@@ -553,7 +566,9 @@ ${_s.txtSignoff}`
 // ── Email 5: Onboarding nudge ─────────────────────────────────────────────────
 // For users who signed up but never logged a single whisky
 
-function onboardingHtml() {
+function onboardingHtml(stage = 0) {
+  const _h = stage === 2 ? _s.onboarding3Headline : stage === 1 ? _s.onboarding2Headline : _s.onboardingHeadline
+  const _b = stage === 2 ? _s.onboarding3Body : stage === 1 ? _s.onboarding2Body : _s.onboardingBody
   return shell(`
     <tr>
       <td style="padding:28px 32px 8px;">
@@ -564,11 +579,11 @@ function onboardingHtml() {
         <div class="email-brand-icon" style="font-size:20px;margin-bottom:12px;color:#C8822A;">◆</div>
         <div style="font-family:'Inter',Arial,sans-serif;font-size:22px;
                     font-weight:600;color:${CREAM};line-height:1.2;margin-bottom:10px;">
-          ${_s.onboardingHeadline}
+          ${_h}
         </div>
         <div style="font-family:'Inter',Arial,sans-serif;font-size:13px;color:${PEAT_LIGHT};
                     line-height:1.6;margin-bottom:16px;">
-          ${_s.onboardingBody}
+          ${_b}
         </div>
         <div style="padding:12px 16px;background:rgba(200,130,42,0.06);border-radius:8px;
                     border:1px solid rgba(200,130,42,0.15);">
@@ -593,10 +608,12 @@ function onboardingHtml() {
     </tr>`)
 }
 
-function onboardingText() {
-  return `${_s.txtBrand} — ${_s.onboardingTxtHdr}
+function onboardingText(stage = 0) {
+  const _h = stage === 2 ? _s.onboarding3Headline : stage === 1 ? _s.onboarding2Headline : _s.onboardingHeadline
+  const _b = stage === 2 ? _s.onboarding3Body : stage === 1 ? _s.onboarding2Body : _s.onboardingBody
+  return `${_s.txtBrand} — ${_h}
 
-${_s.onboardingTxtBody}
+${_b}
 
 ${_s.onboardingTxtBadge}
 
@@ -657,9 +674,10 @@ export async function sendReengagementEmail(toEmail, type, payload, locale = 'en
     text    = finalNudgeText({ stats })
 
   } else if (type === 'onboarding') {
-    subject = _s.subjectOnboarding
-    html    = onboardingHtml()
-    text    = onboardingText()
+    const stage = Math.min(2, Math.max(0, payload.stage ?? 0))
+    subject = stage === 1 ? _s.subjectOnboarding2 ?? _s.subjectOnboarding : stage === 2 ? _s.subjectOnboarding3 ?? _s.subjectOnboarding : _s.subjectOnboarding
+    html    = onboardingHtml(stage)
+    text    = onboardingText(stage)
 
   } else {
     throw new Error(`Unknown re-engagement email type: ${type}`)
@@ -671,7 +689,7 @@ export async function sendReengagementEmail(toEmail, type, payload, locale = 'en
       'Content-Type': 'application/json',
       'Authorization': `Bearer ${RESEND_API_KEY}`,
     },
-    body: JSON.stringify({ from: EMAIL_FROM, to: [toEmail], subject, html, text }),
+    body: JSON.stringify({ from: EMAIL_FROM, to: [toEmail], subject, html, text, headers: unsubscribeHeaders(toEmail, 'reminders'), tags: [{ name: 'kind', value: 'reminders' }] }),
   })
 
   const data = await res.json()
