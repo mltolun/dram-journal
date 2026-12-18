@@ -45,7 +45,10 @@ const GEMINI_MODEL    = 'gemma-4-26b-a4b-it'   // gemini-3.8-flash allows only 5
 const GEMINI_SLEEP_MS = 3000   // ~20 requests/min, well inside Gemma's free limits
 
 const COLUMNS = 'id, name, distillery, country, region, type, age, abv, nose, palate, ' +
-  'dulzor, ahumado, cuerpo, frutado, especiado, flavor_researched_at, flavor_previous, flavor_method, flavor_model'
+  // flavor_model/flavor_history are added by the 20261218 migration and are
+  // intentionally NOT selected here: selecting a missing column kills the
+  // whole batch pre-migration (the save() path strips them on write instead).
+  'dulzor, ahumado, cuerpo, frutado, especiado, flavor_researched_at, flavor_previous, flavor_method'
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
