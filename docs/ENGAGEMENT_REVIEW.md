@@ -357,6 +357,14 @@ event expiry + catalogue-match chips (#8, #12), timezone capture +
 local-Monday weekly gate (#9), provenance UI + correction reports (#10),
 public profiles via opt-in RPC (#13).
 
+Voice overhaul (2026-12-18, follow-up): all subscriber e-mail copy rewritten
+playful and action-oriented — question-led subjects (“Found you three drams —
+fancy a peek? 🥃”, “Your shelf missed you — peek?”), a question inside every
+body, single playful CTAs (“Peek at my picks”, “Log tonight’s dram”),
+in EN + ES, across the weekly digest, re-engagement/onboarding and
+notification streams. Scripts run from `main` in Actions, so this takes
+effect on the next scheduled sends after push.
+
 Pending your environment (code degrades gracefully until then):
 - Apply migrations `20261218_flavor_history_and_engagement.sql` and
   `20261218_public_profile_rpc.sql` in Supabase.
