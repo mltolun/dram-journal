@@ -21,9 +21,9 @@
  */
 
 import { createClient } from '@supabase/supabase-js'
-import { createTinyFishClient, QuotaError } from './lib/tinyfish.js'
+import { createTinyFishClient, QuotaError, fetchTextDirect } from './lib/tinyfish.js'
 import {
-  buildSearchQuery, rankHits, gatherSources, buildExtractionPrompt, parseExtraction,
+  buildSearchQuery, buildSiteSearchQuery, rankHits, gatherSources, filterSources, buildExtractionPrompt, parseExtraction,
   decideUpdate, toCatalogueUpdate, toResearchedNoChange, expressionMatches,
 } from './lib/flavor.js'
 
@@ -118,11 +118,28 @@ async function save(w, patch) {
 }
 
 export async function researchOne(w, nowIso) {
+  const waveOpts = { wave: PAGES_PER_WHISKY, maxPages: MAX_PAGES_PER_WHISKY, minSources: MIN_SOURCES }
   const hits = rankHits(await tinyfish.search(buildSearchQuery(w), { numResults: 6 }), w)
-  const gathered = await gatherSources(hits, (urls) => tinyfish.fetchText(urls), {
-    wave: PAGES_PER_WHISKY, maxPages: MAX_PAGES_PER_WHISKY, minSources: MIN_SOURCES,
-  })
-  const sources = gathered.filter((src) => expressionMatches(w, src))
+  let sources = (await gatherSources(hits, (urls) => tinyfish.fetchText(urls), waveOpts))
+    .filter((src) => expressionMatches(w, src))
+
+  // Thin generic results: targeted search of the big whisky databases
+  // (Whiskybase / WhiskyFun / Distiller) via TinyFish's index.
+  if (sources.length < MIN_SOURCES) {
+    const hits2 = rankHits(await tinyfish.search(buildSiteSearchQuery(w), { numResults: 6 }), w)
+    const fresh = hits2.filter((h) => !hits.some((x) => x.url === h.url))
+    if (fresh.length) {
+      const more = (await gatherSources(fresh, (urls) => tinyfish.fetchText(urls), waveOpts))
+        .filter((src) => expressionMatches(w, src))
+      sources = filterSources([...sources, ...more])
+    }
+  }
+
+  // Last resort within quota: direct-fetch the top generic hits.
+  if (sources.length < MIN_SOURCES) {
+    const direct = await fetchTextDirect(hits.slice(0, 3).map((h) => h.url))
+    sources = filterSources([...sources, ...direct.filter((src) => expressionMatches(w, src))])
+  }
 
   if (sources.length === 0) {
     await save(w, toResearchedNoChange({ confidence: null, sources: [] }, nowIso))

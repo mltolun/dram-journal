@@ -6,7 +6,7 @@ export const SCORE_KEYS = ['dulzor', 'ahumado', 'cuerpo', 'frutado', 'especiado'
 
 // Tasting-focused sites are ranked first; anything else is still usable.
 const PREFERRED_DOMAINS = [
-  'whiskyfun.com', 'whiskybase.com', 'malt.io', 'distiller.com', 'whiskyadvocate.com',
+  'whiskybase.com', 'whiskyfun.com', 'malt.io', 'distiller.com', 'whiskyadvocate.com',
   'whiskymag.com', 'whisky-news.com', 'malts.com', 'connosr.com', 'scotchwhisky.com',
   'whiskyexchange.com', 'masterofmalt.com', 'whiskybuyer.com', 'whisky.com',
 ]
@@ -23,6 +23,19 @@ const clampScore = (v) => {
 }
 
 const str = (v) => String(v ?? '').replace(/\s+/g, ' ').trim()
+
+export function buildSiteSearchQuery(w) {
+  const name = str(w.name)
+  const dist = str(w.distillery)
+  const distIsInName = dist && name.toLowerCase().includes(dist.toLowerCase())
+  return `(site:whiskybase.com OR site:whiskyfun.com OR site:distiller.com) ${name} ${dist && !distIsInName ? dist : ''}`.trim()
+}
+
+/** Pages about buying whisky rarely describe tasting it; require real signals. */
+export function hasTastingSignal(text) {
+  const hits = new Set(String(text || '').toLowerCase().match(/\b(nose|palate|aroma|tasting|finish|mouthfeel)\b/g) || [])
+  return hits.size >= 2
+}
 
 export function buildSearchQuery(w) {
   const name = str(w.name)
@@ -49,6 +62,7 @@ export function filterSources(results, { minChars = 400, max = 5 } = {}) {
     if (!/^https?:\/\//i.test(url)) continue
     const text = str(r.text)
     if (text.length < minChars) continue
+    if (!hasTastingSignal(text)) continue
     const key = url.replace(/#.*$/, '').replace(/\/$/, '').toLowerCase()
     if (seen.has(key)) continue
     seen.add(key)
@@ -222,6 +236,11 @@ export function expressionMatches(w, source) {
   const hasIdentity =
     distWords.some((t) => hay.includes(t)) || tokens.some((t) => hay.includes(t))
   if (!hasIdentity) return false
+  // Distinctive expression tokens (e.g. "Uigeadail", "Ten") beyond the
+  // distillery name must also appear — otherwise this is a different
+  // expression from the same distillery being reviewed.
+  const distinctive = tokens.filter((t) => !distWords.includes(t))
+  if (distinctive.length && !distinctive.some((t) => hay.includes(t))) return false
   const wantAge = String(w.age || '').match(/\d+/)
   if (wantAge && distWords.length) {
     const ageNear = new RegExp(`\\b${wantAge[0]}\\b`)

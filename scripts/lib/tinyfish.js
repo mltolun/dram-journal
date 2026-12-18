@@ -112,3 +112,35 @@ export function createTinyFishClient({
     },
   }
 }
+
+/**
+ * Direct HTTP fetch fallback (no TinyFish quota spent): for simple pages
+ * where search already found the URL, a plain fetch + tag-strip often
+ * yields usable text. Failures (403s, JS walls, non-HTML) are skipped.
+ */
+export async function fetchTextDirect(urls, { fetchImpl = fetch, timeoutMs = 20_000 } = {}) {
+  const out = []
+  for (const url of [...new Set(urls)]) {
+    try {
+      const res = await fetchImpl(url, {
+        headers: { 'user-agent': 'Mozilla/5.0 (compatible; DramJournalResearch/1.0; +https://dramjournal.online)' },
+        signal: AbortSignal.timeout(timeoutMs),
+      })
+      if (!res.ok) continue
+      const type = res.headers?.get?.('content-type') || ''
+      if (!type.includes('text/html') && !type.includes('text/plain') && type) continue
+      const html = await res.text()
+      const title = (html.match(/<title[^>]*>([^<]*)<\/title>/i) || [])[1] || ''
+      const text = html
+        .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+        .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+        .replace(/<noscript[\s\S]*?<\/noscript>/gi, ' ')
+        .replace(/<[^>]+>/g, ' ')
+        .replace(/&nbsp;|&#160;/g, ' ')
+        .replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>')
+        .replace(/\s+/g, ' ').trim()
+      if (text.length > 200) out.push({ url, title: title.trim(), text })
+    } catch { /* skip unreachable/blocked pages */ }
+  }
+  return out
+}

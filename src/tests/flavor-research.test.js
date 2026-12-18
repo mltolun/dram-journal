@@ -190,3 +190,29 @@ describe('toCatalogueUpdate', () => {
     expect(Object.keys(r)).not.toContain('ahumado')
   })
 })
+
+describe('targeted database search + tasting-signal filter', () => {
+  it('builds a site-scoped query for the big whisky databases', async () => {
+    const { buildSiteSearchQuery, hasTastingSignal } = await import('../../scripts/lib/flavor.js')
+    const q = buildSiteSearchQuery({ name: 'Lagavulin 16', distillery: 'Lagavulin' })
+    expect(q).toContain('site:whiskybase.com')
+    expect(q).toContain('site:whiskyfun.com')
+    expect(q).toContain('Lagavulin 16')
+    expect(hasTastingSignal('Nose: peat. Palate: sweet. Finish: long.')).toBe(true)
+    expect(hasTastingSignal('Free delivery on orders over £50. Buy now.')).toBe(false)
+  })
+
+  it('filterSources drops long shopping pages with no tasting signals', async () => {
+    const { filterSources } = await import('../../scripts/lib/flavor.js')
+    const shop = { url: 'https://shop.test/p', title: 'Shop', text: 'Buy now. '.repeat(120) }
+    const review = page('https://blog.test/r')
+    expect(filterSources([shop, review]).map((s) => s.url)).toEqual(['https://blog.test/r'])
+  })
+
+  it('expressionMatches rejects a different expression being reviewed', async () => {
+    const { expressionMatches } = await import('../../scripts/lib/flavor.js')
+    const src = { title: 'Ardbeg Ten review', text: 'Ardbeg Ten is a 10 year old Islay malt with peat smoke on the nose and a sweet palate.' }
+    expect(expressionMatches({ name: 'Ardbeg Uigeadail', distillery: 'Ardbeg', age: 'NAS' }, src)).toBe(false)
+    expect(expressionMatches({ name: 'Ardbeg Ten', distillery: 'Ardbeg', age: '10' }, src)).toBe(true)
+  })
+})

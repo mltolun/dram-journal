@@ -87,3 +87,21 @@ describe('TinyFish client', () => {
     expect(sleep.mock.calls.some(([ms]) => ms > 0 && ms <= 2100)).toBe(true)
   })
 })
+
+describe('fetchTextDirect fallback', () => {
+  it('strips HTML to text and skips blocked/non-OK pages', async () => {
+    const { fetchTextDirect } = await import('../../scripts/lib/tinyfish.js')
+    const fetchImpl = vi.fn(async (url) => {
+      if (url.includes('blocked')) return new Response('nope', { status: 403 })
+      return new Response(
+        '<html><head><title>Review X</title><style>.a{}</style></head><body><script>evil()</script><h1>Review X</h1><p>Nose: peat &amp; smoke, iodine and distant bonfire. Palate: sweet malt, salt and dark chocolate. Finish: long, warming and gently spiced — a memorable dram worth writing home about. Nose: peat &amp; smoke, iodine and distant bonfire. Palate: sweet malt, salt and dark chocolate. Finish: long, warming and gently spiced — a memorable dram worth writing home about. Nose: peat &amp; smoke, iodine and distant bonfire. Palate: sweet malt, salt and dark chocolate. Finish: long, warming and gently spiced — a memorable dram worth writing home about. </p></body></html>',
+        { status: 200, headers: { 'Content-Type': 'text/html' } },
+      )
+    })
+    const out = await fetchTextDirect(['https://x.test/r', 'https://x.test/blocked'], { fetchImpl })
+    expect(out).toHaveLength(1)
+    expect(out[0].title).toBe('Review X')
+    expect(out[0].text).toContain('peat & smoke')
+    expect(out[0].text).not.toContain('evil()')
+  })
+})
