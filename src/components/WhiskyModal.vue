@@ -343,7 +343,7 @@
       </template>
 
       <!-- ── CATALOGUE SEARCH STEP (new journal entry only) ── -->
-      <template v-else-if="!editing && !cataloguePicked && !manualMode">
+      <template v-else-if="!cataloguePicked && !manualMode && !editLoading">
         <CatalogueSearch @pick="onCataloguePick" @manual="onManual" @existing="w => emit('log-existing', w)" />
       </template>
 
@@ -363,11 +363,6 @@
         <div v-if="!cataloguePicked" class="form-row">
           <label for="wm-distillery">{{ t.distillery }}</label>
           <input id="wm-distillery" type="text" v-model="form.distillery" :placeholder="t.distilleryPlaceholder" autocomplete="organization">
-        </div>
-
-        <div v-if="!cataloguePicked" class="form-row">
-          <label for="wm-distillery">{{ t.distillery }}</label>
-          <input id="wm-distillery" type="text" v-model="form.distillery" :placeholder="t.distilleryPlaceholder">
         </div>
 
         <div v-if="isJournal && !cataloguePicked" class="form-row">
@@ -473,7 +468,7 @@
           </div>
           <button type="button" class="catalogue-locked-change" :aria-label="t.changeWhisky" :title="t.changeWhisky" @click="cataloguePicked = null">↩</button>
         </div>
-        <div v-if="cataloguePicked.flavor_method === 'web-research'" class="flavor-provenance">
+        <div v-if="cataloguePicked?.flavor_method === 'web-research'" class="flavor-provenance">
           <span>{{ t.profileResearched(formatDate(cataloguePicked.flavor_researched_at), (cataloguePicked.flavor_sources || []).length) }}</span>
           <a v-for="(src, i) in (cataloguePicked.flavor_sources || []).slice(0, 3)" :key="i" :href="src.url" target="_blank" rel="noopener">{{ src.title || src.url }}</a>
           <button type="button" class="profile-wrong-btn" @click="reportProfileWrong">{{ t.profileWrong }}</button>
@@ -720,7 +715,8 @@ onMounted(async () => {
       editLoading.value = true
       try {
         const entry = await catalogueSearch.getById(props.editing.catalogue_id)
-        cataloguePicked.value = entry
+        if (entry) cataloguePicked.value = entry
+        else manualMode.value = true   // catalogue unreachable → keep the form usable
       } catch {
         manualMode.value = true
       } finally {
