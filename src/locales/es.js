@@ -825,6 +825,10 @@ privacyLink: 'Privacidad',
   tasteFollowFailed: 'No se pudo enviar esa solicitud de seguimiento.',
   tasteWeeklyNew: 'Tres paladares nuevos, cada semana',
   tasteSeenEnough: 'Descartado — mostraremos paladares distintos.',
+  tasteNudgeTitle: 'Tus gemelos de paladar te esperan',
+  tasteNudgeText: 'Has registrado suficientes drams para encontrar a quienes aman lo que tú amas. El descubrimiento por paladar está desactivado — actívalo para conocer a tus coincidencias. Solo se comparten datos agregados, nunca tus notas, fotos ni email.',
+  tasteBottleOptInJournal: 'A paladares afines también les encantó esta botella. Activa el descubrimiento por paladar para ver quién.',
+  tasteBottleOptInWishlist: 'Paladares afines también buscan esta botella. Activa el descubrimiento por paladar para ver quién.',
 
   // Sign-up
   passwordHint: (n) => `Al menos ${n} caracteres`,

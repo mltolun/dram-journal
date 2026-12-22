@@ -18,7 +18,7 @@ import { createClient } from '@supabase/supabase-js'
 import { sendWeeklyEmail } from './send-recommendations-email.js'
 import { wantsEmail, recordSend, isSuppressed, isLocalMorning } from './lib/email-prefs.js'
 import { selectRecommendations } from './lib/recommendations.js'
-import { computeTasteMatches, displayNameFor } from './lib/taste-matches.js'
+import { computeTasteMatches, displayNameFor, tasteOptInEligible } from './lib/taste-matches.js'
 
 const SUPABASE_URL = process.env.SUPABASE_URL
 const SUPABASE_SERVICE_KEY = process.env.SUPABASE_SERVICE_KEY
@@ -228,13 +228,15 @@ async function main() {
           // Taste twins for the digest: new palates only (skip people already
           // followed and anyone this user dismissed in the app).
           let tasteMatches = []
+          let tasteOptIn = false
           try {
             const excludeIds = await fetchFollowingIds(userId)
             for (const id of dismissalsByUser[userId] || []) excludeIds.add(id)
             tasteMatches = computeTasteMatches({ user, users: allUsers, byUser, excludeIds, limit: 3 })
+            tasteOptIn = tasteOptInEligible(user, byUser[userId] || {})
           } catch { /* digest stays recommendations + activity */ }
           try {
-            await sendWeeklyEmail(user.email, enriched, followerActivity, authorEmailMap, generatedAt, locale, subjectVariant, tasteMatches)
+            await sendWeeklyEmail(user.email, enriched, followerActivity, authorEmailMap, generatedAt, locale, subjectVariant, tasteMatches, tasteOptIn)
             emailSent = true
             await recordSend(sb, user.email, `weekly_${subjectVariant}`, userId)
             console.log(`     ✉ Weekly e-mail sent to ${user.email} (${subjectVariant})`)

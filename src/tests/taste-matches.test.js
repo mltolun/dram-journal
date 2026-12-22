@@ -5,7 +5,7 @@ import {
   discoveryModeFromMetadata, displayNameFromEmail, flavourProfileFor,
   tasteEvidence, isMilestone, matchKind, matchReasons, flavourSplits, topAttributes,
 } from '../lib/tasteMatches.js'
-import { computeTasteMatches, discoveryMode as scriptDiscoveryMode } from '../../scripts/lib/taste-matches.js'
+import { computeTasteMatches, tasteOptInEligible, discoveryMode as scriptDiscoveryMode } from '../../scripts/lib/taste-matches.js'
 import { buildEmailHtml, buildEmailText } from '../../scripts/send-recommendations-email.js'
 import en from '../locales/en.js'
 import es from '../locales/es.js'
@@ -130,6 +130,17 @@ describe('weekly-email matcher (scripts/lib/taste-matches.js)', () => {
     const privMe = { ...me, user_metadata: {} }
     expect(computeTasteMatches({ user: privMe, users: [twin], byUser })).toEqual([])
   })
+
+  it('private users with enough evidence are eligible for the opt-in promo', () => {
+    const privMe = { ...me, user_metadata: {} }
+    expect(tasteOptInEligible(privMe, { journal: [bottle(), bottle(), bottle(), bottle(), bottle()] })).toBe(true)
+    expect(tasteOptInEligible(privMe, { journal: [bottle(), bottle()] })).toBe(false)
+    // Already discoverable, or legacy public flag, never gets the opt-in promo.
+    expect(tasteOptInEligible(me, { journal: [bottle(), bottle(), bottle(), bottle(), bottle()] })).toBe(false)
+    expect(tasteOptInEligible({ ...me, user_metadata: { public_profile: true } }, { journal: [bottle(), bottle(), bottle(), bottle(), bottle()] })).toBe(false)
+    // Three fully-profiled entries also count as evidence.
+    expect(tasteOptInEligible(privMe, { journal: [bottle(), bottle(), bottle()] })).toBe(true)
+  })
 })
 
 describe('weekly email twins section', () => {
@@ -153,6 +164,21 @@ describe('weekly email twins section', () => {
     expect(emptyHtml).not.toContain('Taste twins this week')
     expect(buildEmailText(recs, [], {}, new Date().toISOString(), [])).not.toContain('TASTE TWINS')
   })
+
+  it('promotes the opt-in for eligible private users and otherwise stays quiet', () => {
+    const iso = new Date().toISOString()
+    const html = buildEmailHtml(recs, [], {}, iso, [], true)
+    expect(html).toContain('Your Taste Twins are waiting')
+    expect(html).toContain('Turn on palate discovery')
+    expect(html).toContain('open=friends')
+    const text = buildEmailText(recs, [], {}, iso, [], true)
+    expect(text).toContain('YOUR TASTE TWINS ARE WAITING')
+    expect(text).toContain('Turn on palate discovery')
+
+    // Not eligible (or already discoverable): no opt-in promo in the digest.
+    expect(buildEmailHtml(recs, [], {}, iso, [], false)).not.toContain('Your Taste Twins are waiting')
+    expect(buildEmailText(recs, [], {}, iso, [], false)).not.toContain('YOUR TASTE TWINS ARE WAITING')
+  })
 })
 
 describe('wiring guards', () => {
@@ -174,11 +200,35 @@ describe('wiring guards', () => {
     expect(job).toContain('appLink(\'inbox\')')
   })
 
+  it('promotion hooks are wired into the engagement flow', () => {
+    const app = read('src/views/AppView.vue')
+    expect(app).toContain('showTasteNudge')
+    expect(app).toContain('dj_taste_nudge_dismissed')
+    expect(app).toContain("window.addEventListener('dj:open-friends'")
+    expect(app).toContain('dismissTasteNudge')
+    const bottle = read('src/components/BottleKindred.vue')
+    expect(bottle).toContain("discoveryMode === 'private'")
+    expect(bottle).toContain('tasteBottleOptInJournal')
+    expect(bottle).toContain("'dj:open-friends'")
+    const reveal = read('src/components/TasteTwinReveal.vue')
+    expect(reveal).toContain('isPrivate')
+    expect(reveal).toContain('t.tasteEnableDiscovery')
+    const stats = read('src/components/StatsPanel.vue')
+    expect(stats).toContain('t.tasteEnableDiscovery')
+    const job = read('scripts/generate-recommendations.js')
+    expect(job).toContain('tasteOptInEligible')
+    expect(job).toContain('subjectVariant, tasteMatches, tasteOptIn')
+    const mail = read('scripts/send-recommendations-email.js')
+    expect(mail).toContain('twinsOptInSectionHtml')
+    expect(mail).toContain('tasteOptIn')
+  })
+
   it('every new locale key exists in English and Spanish', () => {
     const keys = [
       'tasteTwinsTitle', 'tasteTwin', 'tasteKindred', 'tastePreviewPalate', 'tasteFollow',
       'tasteReasonLoved', 'tasteDiscoveryTitle', 'tasteEnableDiscovery', 'tasteMilestoneTitle',
       'tasteAlsoLovedBy', 'followRequestTitle', 'tasteWeeklyNew',
+      'tasteNudgeTitle', 'tasteNudgeText', 'tasteBottleOptInJournal', 'tasteBottleOptInWishlist',
     ]
     for (const k of keys) {
       expect(en[k], `en.${k}`).toBeTruthy()

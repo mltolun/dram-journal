@@ -53,6 +53,12 @@ const STRINGS = {
     txtTwinsHdr: 'TASTE TWINS THIS WEEK',
     txtTwinsIntro: 'Drinkers whose palates line up with yours:',
     txtTwinsCta: 'Meet them in the app',
+    twinsOptInTag: "✦ Your Taste Twins are waiting",
+    twinsOptInHeadline: "You’ve got a palate worth matching",
+    twinsOptInBody: "You’ve rated enough drams to find drinkers who love the same bottles. Turn on palate discovery to see them — matches only ever see aggregates, never your notes, photos or email.",
+    twinsOptInCta: "Turn on palate discovery →",
+    txtTwinsOptInHdr: 'YOUR TASTE TWINS ARE WAITING',
+    txtTwinsOptInCta: 'Turn on palate discovery',
     friendsTag:       '✦ Friends this week',
     friendsHeadline: "What have your friends been pouring?",
     friendsBody: "Fresh notes from the people you follow. Anything here that makes you thirsty?",
@@ -96,6 +102,12 @@ const STRINGS = {
     txtTwinsHdr: 'GEMELOS DE PALADAR ESTA SEMANA',
     txtTwinsIntro: 'Bebedores cuyo paladar coincide con el tuyo:',
     txtTwinsCta: 'Conoce a tus gemelos en la app',
+    twinsOptInTag: "✦ Tus gemelos de paladar te esperan",
+    twinsOptInHeadline: "Tienes un paladar que merece coincidencias",
+    twinsOptInBody: "Has valorado suficientes drams para encontrar a quienes aman las mismas botellas. Activa el descubrimiento por paladar para verlos — las coincidencias solo ven datos agregados, nunca tus notas, fotos ni email.",
+    twinsOptInCta: "Activar descubrimiento por paladar →",
+    txtTwinsOptInHdr: 'TUS GEMELOS DE PALADAR TE ESPERAN',
+    txtTwinsOptInCta: 'Activar descubrimiento por paladar',
     friendsTag:       '✦ Amigos esta semana',
     friendsHeadline: "¿Qué se han servido tus amigos?",
     friendsBody: "Notas frescas de a quienes sigues. ¿Algo que te abra el apetito?",
@@ -478,9 +490,40 @@ function twinsSectionText(tasteMatches) {
   return `\n\n${_s.txtTwinsHdr}\n-----------------\n${_s.txtTwinsIntro}\n${lines}\n${_s.txtTwinsCta}: ${withCampaign(appLink('friends'), 'weekly')}`
 }
 
+// Private but eligible users: promote the opt-in instead of showing matches.
+function twinsOptInSectionHtml() {
+  return `
+          <tr>
+            <td style="padding:8px 32px 0;">
+              <div style="border-top:1px solid rgba(200,130,42,0.2);"></div>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:24px 32px 8px;">
+              <div style="font-family:'JetBrains Mono',monospace;font-size:9px;letter-spacing:0.2em;
+                          text-transform:uppercase;color:${AMBER};margin-bottom:8px;">${_s.twinsOptInTag}</div>
+              <div style="font-family:'Inter',Arial,sans-serif;font-size:17px;font-weight:400;color:${CREAM};line-height:1.3;margin-bottom:6px;">${_s.twinsOptInHeadline}</div>
+              <div style="font-family:'Inter',Arial,sans-serif;font-size:12px;color:${PEAT_LIGHT};line-height:1.6;">${_s.twinsOptInBody}</div>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:6px 32px 8px;">
+              <a href="${withCampaign(appLink('friends'), 'weekly')}"
+                 style="display:inline-block;background:${AMBER};color:${PEAT};
+                        font-family:'JetBrains Mono',monospace;font-size:11px;letter-spacing:0.12em;
+                        text-transform:uppercase;text-decoration:none;padding:10px 22px;
+                        border-radius:7px;font-weight:500;">${_s.twinsOptInCta}</a>
+            </td>
+          </tr>`
+}
+
+function twinsOptInSectionText() {
+  return `\n\n${_s.txtTwinsOptInHdr}\n-----------------\n${_s.twinsOptInBody}\n${_s.txtTwinsOptInCta}: ${withCampaign(appLink('friends'), 'weekly')}`
+}
+
 // ─── Full email HTML ──────────────────────────────────────────────────────────
 
-function buildEmailHtml(recs, followerActivity, authorEmailMap, generatedAt, tasteMatches = []) {
+function buildEmailHtml(recs, followerActivity, authorEmailMap, generatedAt, tasteMatches = [], tasteOptIn = false) {
   const dateStr = new Date(generatedAt).toLocaleDateString('en-GB', {
     day: 'numeric', month: 'long', year: 'numeric',
   })
@@ -606,7 +649,7 @@ function buildEmailHtml(recs, followerActivity, authorEmailMap, generatedAt, tas
           </tr>
 
           ${activitySection}
-          ${twinsSectionHtml(tasteMatches)}
+          ${twinsSectionHtml(tasteMatches) || (tasteOptIn ? twinsOptInSectionHtml() : '')}
 
           <!-- ── CTA ── -->
           <tr>
@@ -662,7 +705,7 @@ function buildEmailHtml(recs, followerActivity, authorEmailMap, generatedAt, tas
 
 // ─── Plain-text fallback ──────────────────────────────────────────────────────
 
-function buildEmailText(recs, followerActivity, authorEmailMap, generatedAt, tasteMatches = []) {
+function buildEmailText(recs, followerActivity, authorEmailMap, generatedAt, tasteMatches = [], tasteOptIn = false) {
   const dateStr = new Date(generatedAt).toLocaleDateString('en-GB', {
     day: 'numeric', month: 'long', year: 'numeric',
   })
@@ -700,7 +743,7 @@ function buildEmailText(recs, followerActivity, authorEmailMap, generatedAt, tas
 ${_s.txtPicksHdr}
 ${_s.txtPicksIntro}
 
-${recLines}${activityText}${twinsSectionText(tasteMatches)}
+${recLines}${activityText}${twinsSectionText(tasteMatches) || (tasteOptIn ? twinsOptInSectionText() : '')}
 
 ${_s.txtGeneratedOn(dateStr)}
 ${_s.txtOpen}
@@ -721,15 +764,15 @@ ${_s.txtSignoff}`
  * @param {string} [locale='en']    - 'en' or 'es'
  * @param {'named'|'question'} [variant='named'] - subject-line experiment arm
  */
-export async function sendWeeklyEmail(toEmail, recs, followerActivity, authorEmailMap, generatedAt, locale = 'en', variant = 'named', tasteMatches = []) {
+export async function sendWeeklyEmail(toEmail, recs, followerActivity, authorEmailMap, generatedAt, locale = 'en', variant = 'named', tasteMatches = [], tasteOptIn = false) {
   if (!RESEND_API_KEY) throw new Error('RESEND_API_KEY env var is not set')
 
   _s = STRINGS[locale] ?? STRINGS.en
   _unsubUrl = unsubscribeUrl(toEmail, 'weekly')
 
   const twins = Array.isArray(tasteMatches) ? tasteMatches.slice(0, 3) : []
-  const html = buildEmailHtml(recs, followerActivity, authorEmailMap, generatedAt, twins)
-  const text = buildEmailText(recs, followerActivity, authorEmailMap, generatedAt, twins)
+  const html = buildEmailHtml(recs, followerActivity, authorEmailMap, generatedAt, twins, tasteOptIn)
+  const text = buildEmailText(recs, followerActivity, authorEmailMap, generatedAt, twins, tasteOptIn)
 
   // Experiment arm is encoded in the tag so email_events can be split by
   // variant (open/click per arm) without a second table.

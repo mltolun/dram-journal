@@ -99,6 +99,19 @@
           <button v-if="isFiltering" class="result-count-clear" @click="clearSearchAndFilters">{{ t.clearSearchFilters }}</button>
         </div>
 
+        <!-- Taste Twins nudge for eligible private users -->
+        <div v-if="showTasteNudge" class="taste-nudge" role="region" :aria-label="t.tasteTwinsTitle">
+          <span class="taste-nudge-icon" aria-hidden="true"><SparklesIcon :size="18" /></span>
+          <div class="taste-nudge-body">
+            <div class="taste-nudge-title">{{ t.tasteNudgeTitle }}</div>
+            <div class="taste-nudge-text">{{ t.tasteNudgeText }}</div>
+          </div>
+          <div class="taste-nudge-actions">
+            <button type="button" class="taste-nudge-cta" @click="openTasteDiscovery">{{ t.tasteEnableDiscovery }}</button>
+            <button type="button" class="taste-nudge-dismiss" :aria-label="t.close" :title="t.close" @click="dismissTasteNudge"><XIcon :size="14" /></button>
+          </div>
+        </div>
+
         <!-- ── Wishlist: two-column layout ── -->
         <div v-if="activeList === 'wishlist'" class="wishlist-layout">
           <div class="wishlist-col">
@@ -357,6 +370,7 @@ import { COLOR_HEX } from '../lib/constants.js'
 import { statsOpen, subsOpen, featureOpen, inboxOpen, emailPrefsOpen } from '../composables/usePanels.js'
 import { takePendingImport } from '../lib/pendingImport.js'
 import { tasteEvidence, isMilestone } from '../lib/tasteMatches.js'
+import { useTasteMatches } from '../composables/useTasteMatches.js'
 import {
   Plus as PlusIcon,
   Search as SearchIcon,
@@ -370,6 +384,7 @@ import {
   Sparkles as SparklesIcon,
   Trash2 as Trash2Icon,
   Share2 as Share2Icon,
+  X as XIcon,
 } from 'lucide-vue-next'
 
 import AuthBox             from '../components/AuthBox.vue'
@@ -397,6 +412,7 @@ const { getSession } = useAuth()
 const { deletePhoto } = usePhoto()
 const { toast, toastAction } = useToast()
 const { confirmAction } = useConfirm()
+const { discoveryMode } = useTasteMatches()
 const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
@@ -432,6 +448,7 @@ const shareModalInitialTab = ref('send')
 const sharePromptWhisky = ref(null)
 const tasteRevealOpen = ref(false)
 const pendingTasteReveal = ref(false)
+const nudgeDismissed = ref(storage.get('dj_taste_nudge_dismissed') === '1')
 const selectedWhiskyId = ref(String(route.query.whisky || ''))
 const scanOpen      = ref(false)
 const scanPrefill   = ref(null)
@@ -463,11 +480,13 @@ onMounted(() => {
   document.addEventListener('click', onFabClickOutside)
   document.addEventListener('keydown', onGlobalKeydown)
   window.addEventListener('dj:open-add', openAddModal)
+  window.addEventListener('dj:open-friends', onOpenFriendsEvent)
 })
 onBeforeUnmount(() => {
   document.removeEventListener('click', onFabClickOutside)
   document.removeEventListener('keydown', onGlobalKeydown)
   window.removeEventListener('dj:open-add', openAddModal)
+  window.removeEventListener('dj:open-friends', onOpenFriendsEvent)
 })
 
 watch(activeList, () => {
@@ -532,6 +551,39 @@ const isFiltering = computed(() =>
   Boolean(searchQuery.value?.trim()) ||
   [filterCountry.value, filterRegion.value, filterDistillery.value, filterAge.value].some(Boolean)
 )
+
+// Engagement nudge: only for eligible private users on the journal view,
+// dismissible for good (re-showing would read as nagging).
+const tasteEvidenceState = computed(() => tasteEvidence(whiskies.value))
+const showTasteNudge = computed(() =>
+  Boolean(currentUser.value)
+  && discoveryMode.value === 'private'
+  && !nudgeDismissed.value
+  && !tasteRevealOpen.value
+  && !modalOpen.value
+  && activeList.value === 'journal'
+  && viewMode.value !== 'timeline'
+  && syncStatus.value !== 'loading'
+  && tasteEvidenceState.value.enough
+)
+
+function openTasteDiscovery() {
+  subsOpen.value = true
+  track('taste_nudge_opened', {})
+}
+
+function dismissTasteNudge() {
+  nudgeDismissed.value = true
+  storage.set('dj_taste_nudge_dismissed', '1')
+  track('taste_nudge_dismissed', {})
+}
+
+function onOpenFriendsEvent() {
+  modalOpen.value = false
+  sharePromptWhisky.value = null
+  shareModalWhisky.value = null
+  subsOpen.value = true
+}
 
 function clearSearchAndFilters() {
   searchQuery.value = ''
@@ -1293,6 +1345,34 @@ function onSaved(w) {
 .result-count-clear {
   background: none; border: none; color: var(--amber-light); cursor: pointer;
   font: inherit; text-decoration: underline; padding: 0;
+}
+.taste-nudge {
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+  padding: 14px 16px; margin-bottom: 16px; border-radius: 14px;
+  border: 0.5px solid var(--border-hi); background: rgba(200, 130, 42, 0.08);
+}
+.taste-nudge-icon {
+  width: 36px; height: 36px; border-radius: 50%; flex: 0 0 auto;
+  display: flex; align-items: center; justify-content: center;
+  background: rgba(200, 130, 42, 0.16); color: var(--amber-light);
+}
+.taste-nudge-body { flex: 1; min-width: 180px; }
+.taste-nudge-title { font-weight: 600; color: var(--text-primary); font-size: 0.92rem; margin-bottom: 2px; }
+.taste-nudge-text { color: var(--text-secondary); font-size: 0.8rem; line-height: 1.5; }
+.taste-nudge-actions { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }
+.taste-nudge-cta {
+  font: inherit; font-size: 0.78rem; font-weight: 600; cursor: pointer;
+  padding: 8px 14px; border-radius: 999px; border: 0.5px solid var(--amber);
+  background: var(--amber); color: var(--on-amber); white-space: nowrap;
+}
+.taste-nudge-cta:hover { opacity: 0.88; }
+.taste-nudge-dismiss {
+  background: none; border: none; cursor: pointer; color: var(--peat-light);
+  padding: 6px; border-radius: 50%; display: inline-flex;
+}
+.taste-nudge-dismiss:hover { color: var(--text-primary); background: rgba(200, 130, 42, 0.1); }
+@media (max-width: 560px) {
+  .taste-nudge-actions { width: 100%; justify-content: space-between; }
 }
 .empty-sub { font-size: 0.82rem; color: var(--text-secondary); max-width: 380px; text-align: center; }
 .empty-ctas { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }

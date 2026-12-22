@@ -21,6 +21,24 @@ export function displayNameFor(user) {
   return local.replace(/\b\w/g, c => c.toUpperCase()) || 'A fellow drinker'
 }
 
+/** Same evidence rule as the app: enough data to make matching meaningful. */
+export function tasteEvidence(journal = []) {
+  const rows = (journal || []).filter(w => (w.list || 'journal') === 'journal')
+  const ratedCount = rows.filter(w => Number(w.rating) > 0).length
+  const flavourCount = rows.filter(w => ATTRS.every(a => Number(w[a]) > 0)).length
+  return { ratedCount, flavourCount, enough: ratedCount >= 5 || flavourCount >= 3 }
+}
+
+/**
+ * True for private users who have enough data to be matched and should see
+ * an opt-in prompt (digest email / in-app) — not yet discoverable.
+ */
+export function tasteOptInEligible(user, buckets = {}) {
+  if (!user || discoveryMode(user.user_metadata) !== 'private') return false
+  const journal = buckets.journal || buckets.whiskies || []
+  return tasteEvidence(journal).enough
+}
+
 function bottleKey(w) {
   if (w.catalogue_id) return `c:${w.catalogue_id}`
   return `n:${String(w.name || '').trim().toLowerCase()}|${String(w.distillery || '').trim().toLowerCase()}`

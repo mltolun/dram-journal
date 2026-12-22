@@ -7,20 +7,32 @@
       </div>
       <div class="reveal-body">
         <div class="reveal-icon" aria-hidden="true"><UsersIcon :size="20" /></div>
-        <p class="reveal-copy">{{ t.tasteMilestoneText }}</p>
-        <TasteMatchCard
-          v-if="topMatch"
-          :match="topMatch"
-          :show-dismiss="false"
-          @preview="previewOpen = true"
-        />
-        <p v-else class="reveal-empty">{{ loading ? t.loading : t.tasteNoMatchesYet }}</p>
-        <div class="modal-actions reveal-actions">
-          <button class="btn-save" @click="$emit('open-twins')">
-            <SparklesIcon :size="14" /> {{ topMatch ? t.tasteMeetTwins : t.tasteFirstTwin }}
-          </button>
-          <button class="btn-cancel" @click="$emit('close')">{{ t.notNow }}</button>
-        </div>
+        <template v-if="isPrivate">
+          <p class="reveal-copy">{{ t.tastePrivateIntro }}</p>
+          <p class="reveal-optin-note">{{ t.tasteMilestoneText }}</p>
+          <div class="modal-actions reveal-actions">
+            <button class="btn-save" @click="$emit('open-twins')">
+              <SparklesIcon :size="14" /> {{ t.tasteEnableDiscovery }}
+            </button>
+            <button class="btn-cancel" @click="$emit('close')">{{ t.notNow }}</button>
+          </div>
+        </template>
+        <template v-else>
+          <p class="reveal-copy">{{ t.tasteMilestoneText }}</p>
+          <TasteMatchCard
+            v-if="topMatch"
+            :match="topMatch"
+            :show-dismiss="false"
+            @preview="previewOpen = true"
+          />
+          <p v-else class="reveal-empty">{{ loading ? t.loading : t.tasteNoMatchesYet }}</p>
+          <div class="modal-actions reveal-actions">
+            <button class="btn-save" @click="$emit('open-twins')">
+              <SparklesIcon :size="14" /> {{ topMatch ? t.tasteMeetTwins : t.tasteFirstTwin }}
+            </button>
+            <button class="btn-cancel" @click="$emit('close')">{{ t.notNow }}</button>
+          </div>
+        </template>
       </div>
     </div>
 
@@ -51,6 +63,7 @@ useDialog(rootEl, { onClose: () => emit('close') })
 
 const loading = ref(false)
 const previewOpen = ref(false)
+const isPrivate = computed(() => discoveryMode.value === 'private')
 const topMatch = computed(() => tasteMatches.value.find(m => m.kind !== 'opposite') || tasteMatches.value[0] || null)
 
 onMounted(async () => {
@@ -64,6 +77,7 @@ onMounted(async () => {
 .reveal-body { padding: 18px 20px 20px; }
 .reveal-icon { width: 44px; height: 44px; margin: 0 auto 12px; border-radius: 50%; border: 0.5px solid var(--border-hi); background: rgba(200,130,42,0.12); color: var(--amber); display: flex; align-items: center; justify-content: center; }
 .reveal-copy { margin: 0 0 14px; color: var(--text-secondary); line-height: 1.55; text-align: center; }
+.reveal-optin-note { margin: -4px 0 14px; color: var(--peat-light); font-size: 0.8rem; line-height: 1.5; text-align: center; }
 .reveal-empty { color: var(--peat-light); font-style: italic; text-align: center; margin: 0 0 6px; }
 .reveal-actions { margin-top: 0.9rem; }
 </style>

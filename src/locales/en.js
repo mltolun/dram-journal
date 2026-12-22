@@ -825,6 +825,10 @@ privacyLink: 'Privacy',
   tasteFollowFailed: 'Could not send that follow request.',
   tasteWeeklyNew: 'Three new palates, refreshed weekly',
   tasteSeenEnough: 'Dismissed — we’ll quietly show different palates.',
+  tasteNudgeTitle: 'Your Taste Twins are waiting',
+  tasteNudgeText: 'You’ve logged enough drams to find drinkers who love what you love. Palate discovery is off — turn it on to meet your matches. Only aggregates are shared, never your notes, photos or email.',
+  tasteBottleOptInJournal: 'Kindred palates loved this bottle too. Turn on palate discovery to see who.',
+  tasteBottleOptInWishlist: 'Kindred palates are hunting this bottle too. Turn on palate discovery to see who.',
 
   // Sign-up
   passwordHint: (n) => `At least ${n} characters`,

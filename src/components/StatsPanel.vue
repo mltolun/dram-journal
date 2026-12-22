@@ -108,8 +108,8 @@
       <div class="stats-section" v-if="flavorProfile">
         <div class="stats-section-label">{{ t.tasteTwinsTitle }}</div>
         <div v-if="discoveryMode === 'private'" class="taste-cta">
-          <p>{{ t.tasteMilestoneText }}</p>
-          <button type="button" class="badge-share-btn taste-open-btn" @click="openTwins">{{ t.tasteMeetTwins }}</button>
+          <p>{{ t.tastePrivateIntro }}</p>
+          <button type="button" class="badge-share-btn taste-open-btn" @click="openTwins">{{ t.tasteEnableDiscovery }}</button>
         </div>
         <template v-else>
           <div v-if="tasteMatchesLoading" class="flavor-empty" role="status">{{ t.loading }}</div>
