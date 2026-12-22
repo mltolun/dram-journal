@@ -62,6 +62,7 @@ export default {
   // Toolbar
   journal: 'Journal',
   wishlist: 'Wishlist',
+  wishlistShort: 'Wishlist',
   selected: 'selected',
   compare: 'Compare',
   share: 'Share',
@@ -469,6 +470,7 @@ privacyLink: 'Privacy',
   // Stats & Badges panel
   statsAndBadges: 'Stats & Badges',
   statsTitle: 'My Dram Stats',
+  statsShort: 'Stats',
   statsDrams: 'Drams',
   statsCountries: 'Countries',
   statsBadges: 'Badges',

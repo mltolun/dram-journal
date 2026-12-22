@@ -64,7 +64,7 @@
   <div
     v-else
     class="wcard-row"
-    :class="{ selected, trash: isTrash }"
+    :class="{ selected, trash: isTrash, 'menu-open': moreOpen }"
     :style="selectColor ? `border-left-color:${selectColor}` : ''"
     @click="isTrash ? null : $emit('view', whisky)"
    >
@@ -81,34 +81,131 @@
 
     <div class="wcard-row-actions" @click.stop>
       <template v-if="isTrash">
-        <button class="wcard-btn" @click="$emit('restore')" :aria-label="t.trashRestore"><RotateCcwIcon :size="11" aria-hidden="true" /></button>
+        <button class="wcard-btn wcard-row-primary" @click="$emit('restore')" :aria-label="t.trashRestore"><RotateCcwIcon :size="11" aria-hidden="true" /></button>
         <button class="wcard-btn del" @click="$emit('delete')" :aria-label="t.trashDeleteNow"><Trash2Icon :size="11" aria-hidden="true" /></button>
       </template>
       <template v-else-if="isWishlist">
+        <button class="wcard-btn wcard-row-primary" @click="$emit('move')" :aria-label="t.moveToJournal"><ArrowUpIcon :size="11" aria-hidden="true" /></button>
         <button class="wcard-btn" @click="$emit('share')" :aria-label="t.share"><Share2Icon :size="11" /></button>
-        <button class="wcard-btn" @click="$emit('move')" :aria-label="t.moveToJournal"><ArrowUpIcon :size="11" /></button>
         <button class="wcard-btn del" @click="$emit('delete')" :aria-label="t.trashDeleteNow"><Trash2Icon :size="11" /></button>
       </template>
       <template v-else>
-        <button class="wcard-btn" @click="$emit('dram')" :aria-label="t.logAnotherDramShort"><PlusIcon :size="11" /></button>
+        <button class="wcard-btn wcard-row-primary" @click="$emit('dram')" :aria-label="t.logAnotherDramShort"><PlusIcon :size="11" /></button>
         <button class="wcard-btn" @click="$emit('share')" :aria-label="t.share"><Share2Icon :size="11" /></button>
         <button type="button" class="sel-toggle sel-toggle--row" :class="{ selected }" @click="$emit('toggle')" :aria-label="t.compare" :aria-pressed="selected" :title="t.compare"><span class="sel-ring" :style="selectColor ? `background:${selectColor};border-color:${selectColor}` : ''"><span v-if="selectColor" class="sel-check" aria-hidden="true">✓</span></span></button>
         <button class="wcard-btn del" @click="$emit('delete')" :aria-label="t.trashDeleteNow"><Trash2Icon :size="11" /></button>
       </template>
+
+      <!-- Phones: secondary actions live behind an overflow menu so the row fits -->
+      <div class="wcard-more" ref="moreWrap">
+        <button
+          type="button"
+          class="wcard-btn wcard-more-btn"
+          ref="moreBtn"
+          @click.stop="toggleMore"
+          :aria-label="t.moreOptions"
+          :title="t.moreOptions"
+          :aria-expanded="moreOpen"
+          aria-haspopup="menu"
+        ><MoreHorizontalIcon :size="14" aria-hidden="true" /></button>
+        <transition name="wcard-menu">
+          <div v-if="moreOpen" class="wcard-more-menu" ref="moreMenuEl" role="menu" :aria-label="t.moreOptions" @keydown="onMoreKeydown">
+            <template v-if="isTrash">
+              <button type="button" class="wcard-more-item wcard-more-item--danger" role="menuitem" @click="runRowAction('delete')">
+                <Trash2Icon :size="12" aria-hidden="true" /> {{ t.trashDeleteNow }}
+              </button>
+            </template>
+            <template v-else-if="isWishlist">
+              <button type="button" class="wcard-more-item" role="menuitem" @click="runRowAction('share')">
+                <Share2Icon :size="12" aria-hidden="true" /> {{ t.share }}
+              </button>
+              <button type="button" class="wcard-more-item wcard-more-item--danger" role="menuitem" @click="runRowAction('delete')">
+                <Trash2Icon :size="12" aria-hidden="true" /> {{ t.trashDeleteNow }}
+              </button>
+            </template>
+            <template v-else>
+              <button type="button" class="wcard-more-item" role="menuitem" @click="runRowAction('share')">
+                <Share2Icon :size="12" aria-hidden="true" /> {{ t.share }}
+              </button>
+              <button type="button" class="wcard-more-item" role="menuitemcheckbox" :aria-checked="selected" @click="runRowAction('toggle')">
+                <Columns2Icon :size="12" aria-hidden="true" /> {{ t.compare }}
+                <CheckIcon v-if="selected" :size="12" class="wcard-more-check" aria-hidden="true" />
+              </button>
+              <button type="button" class="wcard-more-item wcard-more-item--danger" role="menuitem" @click="runRowAction('delete')">
+                <Trash2Icon :size="12" aria-hidden="true" /> {{ t.moveToTrashBtn }}
+              </button>
+            </template>
+          </div>
+        </transition>
+      </div>
     </div>
   </div>
 </template>
 
 <script setup>
-import { computed } from 'vue'
-import { ArrowUp as ArrowUpIcon, Trash2 as Trash2Icon, Share2 as Share2Icon, RotateCcw as RotateCcwIcon, Star as StarIcon, Plus as PlusIcon, GlassWater as GlassWaterIcon } from 'lucide-vue-next'
+import { computed, nextTick, ref, watch, onBeforeUnmount } from 'vue'
+import {
+  ArrowUp as ArrowUpIcon,
+  Check as CheckIcon,
+  Columns2 as Columns2Icon,
+  MoreHorizontal as MoreHorizontalIcon,
+  Trash2 as Trash2Icon,
+  Share2 as Share2Icon,
+  RotateCcw as RotateCcwIcon,
+  Star as StarIcon,
+  Plus as PlusIcon,
+  GlassWater as GlassWaterIcon,
+} from 'lucide-vue-next'
 import { ATTRS } from '../lib/constants.js'
 import { useI18n } from '../composables/useI18n.js'
 import { daysUntilFlush, dramLogs } from '../composables/useWhiskies.js'
 import placeholderImg from '../assets/bottle-placeholder.jpg'
 
 const props = defineProps({ whisky: Object, selected: Boolean, selectColor: String, compact: Boolean })
-defineEmits(['toggle', 'view', 'delete', 'share', 'move', 'restore', 'dram'])
+const emit = defineEmits(['toggle', 'view', 'delete', 'share', 'move', 'restore', 'dram'])
+
+// Row overflow menu (phones): one button opens the secondary actions.
+const moreOpen = ref(false)
+const moreWrap = ref(null)
+const moreBtn = ref(null)
+const moreMenuEl = ref(null)
+function closeMore(refocus = false) {
+  moreOpen.value = false
+  if (refocus) moreBtn.value?.focus()
+}
+async function toggleMore() {
+  moreOpen.value = !moreOpen.value
+  if (moreOpen.value) {
+    await nextTick()
+    moreMenuEl.value?.querySelector('.wcard-more-item')?.focus()
+  }
+}
+function runRowAction(name) {
+  moreOpen.value = false
+  emit(name)
+}
+function onMoreKeydown(e) {
+  const items = [...(moreMenuEl.value?.querySelectorAll('.wcard-more-item') || [])]
+  const idx = items.indexOf(document.activeElement)
+  if (e.key === 'Escape') {
+    e.preventDefault()
+    closeMore(true)
+  } else if (e.key === 'ArrowDown') {
+    e.preventDefault()
+    items[(idx + 1) % items.length]?.focus()
+  } else if (e.key === 'ArrowUp') {
+    e.preventDefault()
+    items[(idx - 1 + items.length) % items.length]?.focus()
+  }
+}
+function onDocClick(e) {
+  if (moreWrap.value && !moreWrap.value.contains(e.target)) closeMore()
+}
+watch(moreOpen, (open) => {
+  if (open) document.addEventListener('click', onDocClick, true)
+  else document.removeEventListener('click', onDocClick, true)
+})
+onBeforeUnmount(() => document.removeEventListener('click', onDocClick, true))
 
 const { t } = useI18n()
 const isWishlist = computed(() => props.whisky?.list === 'wishlist')
@@ -260,6 +357,7 @@ const dramCount   = computed(() => {
 
 /* ── Compact list row ── */
 .wcard-row {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -273,6 +371,7 @@ const dramCount   = computed(() => {
   box-shadow: var(--shadow-card);
   min-width: 0;
 }
+.wcard-row.menu-open { z-index: 20; }
 .wcard-row:hover {
   background: rgba(200, 130, 42, 0.03);
   border-color: var(--border-hi);
@@ -289,6 +388,7 @@ const dramCount   = computed(() => {
   gap: 2px;
 }
 .wcard-row-name {
+  padding: 0;
   text-align: left;
   font-size: 0.85rem;
   font-weight: 600;
@@ -338,5 +438,59 @@ const dramCount   = computed(() => {
   height: 34px;
   padding: 0;
   border-radius: 9px;
+}
+
+/* ── Phone row overflow menu ── */
+.wcard-more { display: none; position: relative; flex-shrink: 0; }
+.wcard-more-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  min-width: 176px;
+  background: var(--bg-modal);
+  border: 0.5px solid var(--border-hi);
+  border-radius: 10px;
+  box-shadow: var(--shadow-modal);
+  overflow: hidden;
+  z-index: 60;
+  transform-origin: top right;
+}
+.wcard-more-item {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  min-height: 40px;
+  padding: 9px 13px;
+  background: none;
+  border: none;
+  color: var(--text-primary);
+  font-family: 'Inter', sans-serif;
+  font-size: 0.8rem;
+  font-weight: 500;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.12s, color 0.12s;
+}
+.wcard-more-item + .wcard-more-item { border-top: 0.5px solid var(--border); }
+.wcard-more-item:hover,
+.wcard-more-item:focus-visible { background: rgba(200,130,42,0.08); }
+.wcard-more-item svg { flex-shrink: 0; color: var(--amber-light); }
+.wcard-more-item--danger { color: var(--danger); }
+.wcard-more-item--danger svg { color: var(--danger); }
+.wcard-more-item--danger:hover,
+.wcard-more-item--danger:focus-visible { background: var(--danger-soft); }
+.wcard-more-check { margin-left: auto; }
+.wcard-menu-enter-active, .wcard-menu-leave-active { transition: opacity 0.12s ease, transform 0.12s ease; }
+.wcard-menu-enter-from, .wcard-menu-leave-to { opacity: 0; transform: translateY(-4px) scale(0.97); }
+
+/* Phones: primary action + overflow only; hide type pill so the name fits. */
+@media (max-width: 680px) {
+  .wcard-row { gap: 8px; padding: 8px 10px; }
+  .wcard-row-type { display: none; }
+  .wcard-row-actions > .wcard-btn:not(.wcard-row-primary),
+  .wcard-row-actions > .sel-toggle--row { display: none; }
+  .wcard-more { display: block; }
 }
 </style>

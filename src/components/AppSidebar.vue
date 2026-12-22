@@ -58,7 +58,7 @@
         :aria-current="activeList === 'wishlist' ? 'page' : undefined"
       >
         <HeartIcon :size="15" aria-hidden="true" />
-        <span class="sidebar-nav-label">{{ t.wishlist }}</span>
+        <span class="sidebar-nav-label"><span class="nav-label-full">{{ t.wishlist }}</span><span class="nav-label-short">{{ t.wishlistShort }}</span></span>
       </button>
 
       <button
@@ -78,7 +78,7 @@
         :aria-current="statsOpen ? 'page' : undefined"
       >
         <BarChart2Icon :size="15" aria-hidden="true" />
-        <span class="sidebar-nav-label">{{ t.statsTitle }}</span>
+        <span class="sidebar-nav-label"><span class="nav-label-full">{{ t.statsTitle }}</span><span class="nav-label-short">{{ t.statsShort }}</span></span>
       </button>
 
       <!-- Mobile-only "More" tab -->
@@ -415,6 +415,7 @@ const nextBadgePct = computed(() => {
 
 /* ── Mobile-only "More" tab — hidden on desktop ── */
 .sidebar-nav-item--more { display: none; }
+.nav-label-short { display: none; }
 
 /* ── Mobile: bottom tab bar ─────────────────────────────────────────────── */
 @media (max-width: 768px) {
@@ -427,7 +428,6 @@ const nextBadgePct = computed(() => {
     width: 100%;
     min-width: unset;
     height: auto !important;
-    max-height: 70px;
     flex-direction: row;
     padding: 0;
     border-right: none;
@@ -456,11 +456,13 @@ const nextBadgePct = computed(() => {
   }
   .sidebar-nav-item {
     flex: 1;
+    min-width: 0;
     flex-direction: column;
     gap: 3px;
     padding: 10px 4px;
     border-radius: 0;
-    font-size:0.75rem;
+    font-size: 0.75rem;
+    line-height: 1.2;
     justify-content: center;
     align-items: center;
   }
@@ -471,7 +473,15 @@ const nextBadgePct = computed(() => {
   }
   .sidebar-nav-item.active svg { color: var(--amber); opacity: 1; }
   .sidebar-nav-item:hover { background: transparent; }
-  .sidebar-nav-label { display: block; }
+  .sidebar-nav-label {
+    display: block;
+    max-width: 100%;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .nav-label-full { display: none; }
+  .nav-label-short { display: inline; }
 
   /* Show the More tab on mobile */
   .sidebar-nav-item--more { display: flex; position: relative; }

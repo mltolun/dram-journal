@@ -62,6 +62,7 @@ export default {
   // Toolbar
   journal: 'Diario',
   wishlist: 'Lista de deseos',
+  wishlistShort: 'Deseos',
   selected: 'seleccionados',
   compare: 'Comparar',
   share: 'Compartir',
@@ -469,6 +470,7 @@ privacyLink: 'Privacidad',
   // Stats & Badges panel
   statsAndBadges: 'Estadísticas e Insignias',
   statsTitle: 'Mis Estadísticas',
+  statsShort: 'Datos',
   statsDrams: 'Drams',
   statsCountries: 'Países',
   statsBadges: 'Insignias',
