@@ -10,7 +10,7 @@
     :style="selectColor ? `border-color:${selectColor}` : ''"
     @click="isTrash ? null : $emit('view', whisky)"
    >
-     <div v-if="!isWishlist && !isTrash" class="sel-ring" :style="selectColor ? `background:${selectColor};border-color:${selectColor}` : ''"><span v-if="selectColor" class="sel-check" aria-hidden="true">✓</span></div>
+     <button v-if="!isWishlist && !isTrash" type="button" class="sel-toggle" :class="{ selected }" @click.stop="$emit('toggle')" :aria-label="t.compare" :aria-pressed="selected" :title="t.compare"><span class="sel-ring" :style="selectColor ? `background:${selectColor};border-color:${selectColor}` : ''"><span v-if="selectColor" class="sel-check" aria-hidden="true">✓</span></span></button>
 
     <img class="wcard-photo" :src="cardImage" :alt="whisky.name" loading="lazy">
 
@@ -55,7 +55,6 @@
       <template v-else>
         <button class="wcard-btn wcard-btn--primary" @click.stop="$emit('dram')" :aria-label="t.logAnotherDramShort"><PlusIcon :size="14" aria-hidden="true" /> {{ t.cardLogDram }}</button>
         <button class="wcard-btn" @click.stop="$emit('share')" :aria-label="t.share" :data-tooltip="t.share"><Share2Icon :size="14" aria-hidden="true" /></button>
-        <button class="wcard-btn" :class="{ 'compare-active': selected }" @click.stop="$emit('toggle')" :aria-label="t.compare" :data-tooltip="t.compare" :aria-pressed="selected"><Columns2Icon :size="14" aria-hidden="true" /></button>
         <button class="wcard-btn del" @click.stop="$emit('delete')" :aria-label="t.moveToTrashBtn" :data-tooltip="t.moveToTrashBtn"><Trash2Icon :size="14" aria-hidden="true" /></button>
       </template>
     </div>
@@ -93,7 +92,7 @@
       <template v-else>
         <button class="wcard-btn" @click="$emit('dram')" :aria-label="t.logAnotherDramShort"><PlusIcon :size="11" /></button>
         <button class="wcard-btn" @click="$emit('share')" :aria-label="t.share"><Share2Icon :size="11" /></button>
-        <button class="wcard-btn" :class="{ 'compare-active': selected }" @click="$emit('toggle')" :aria-label="t.compare" :aria-pressed="selected"><Columns2Icon :size="11" aria-hidden="true" /></button>
+        <button type="button" class="sel-toggle sel-toggle--row" :class="{ selected }" @click="$emit('toggle')" :aria-label="t.compare" :aria-pressed="selected" :title="t.compare"><span class="sel-ring" :style="selectColor ? `background:${selectColor};border-color:${selectColor}` : ''"><span v-if="selectColor" class="sel-check" aria-hidden="true">✓</span></span></button>
         <button class="wcard-btn del" @click="$emit('delete')" :aria-label="t.trashDeleteNow"><Trash2Icon :size="11" /></button>
       </template>
     </div>
@@ -102,7 +101,7 @@
 
 <script setup>
 import { computed } from 'vue'
-import { ArrowUp as ArrowUpIcon, Columns2 as Columns2Icon, Trash2 as Trash2Icon, Share2 as Share2Icon, RotateCcw as RotateCcwIcon, Star as StarIcon, Plus as PlusIcon, GlassWater as GlassWaterIcon } from 'lucide-vue-next'
+import { ArrowUp as ArrowUpIcon, Trash2 as Trash2Icon, Share2 as Share2Icon, RotateCcw as RotateCcwIcon, Star as StarIcon, Plus as PlusIcon, GlassWater as GlassWaterIcon } from 'lucide-vue-next'
 import { ATTRS } from '../lib/constants.js'
 import { useI18n } from '../composables/useI18n.js'
 import { daysUntilFlush, dramLogs } from '../composables/useWhiskies.js'
@@ -200,11 +199,6 @@ const dramCount   = computed(() => {
 .wcard.trash:hover .wcard-body {
   opacity: 0.6;
 }
-.wcard-btn.compare-active {
-  border-color: rgba(200,130,42,0.5);
-  color: var(--amber);
-  background: rgba(200,130,42,0.08);
-}
 .wcard-btn.restore {
   flex: 2;
   display: flex;
@@ -224,8 +218,25 @@ const dramCount   = computed(() => {
 }
 .wcard-name-btn:hover { color: var(--amber-light); }
 .wcard-name-btn:focus-visible { outline: 2px solid var(--amber-light); outline-offset: 2px; }
-.sel-ring { display: flex; align-items: center; justify-content: center; }
-.sel-ring .sel-check { position: static; font-size:12px; font-weight: 800; color: #fff; line-height: 1; }
+/* Compare toggle: the top-right circle is the only select control on the card.
+   Hit area is 36–40px though the visible ring is 22px, so it stays tappable. */
+.sel-toggle {
+  position: absolute; top: 6px; right: 6px; z-index: 2;
+  width: 36px; height: 36px; padding: 0; flex-shrink: 0;
+  display: flex; align-items: center; justify-content: center;
+  background: transparent; border: none; border-radius: 50%; cursor: pointer;
+}
+.sel-toggle--row { position: static; width: 34px; height: 34px; }
+.sel-toggle:focus-visible { outline: 2px solid var(--amber-light); outline-offset: 2px; }
+.sel-ring {
+  width: 22px; height: 22px; border-radius: 50%;
+  border: 1.5px solid rgba(200,130,42,0.3);
+  background: rgba(18,14,8,0.38); backdrop-filter: blur(2px);
+  display: flex; align-items: center; justify-content: center;
+  transition: background 0.15s, border-color 0.15s;
+}
+.sel-toggle:hover .sel-ring { border-color: var(--amber); background: rgba(200,130,42,0.18); }
+.sel-ring .sel-check { font-size:12px; font-weight: 800; color: #fff; line-height: 1; }
 
 /* Gallery actions: tall, calm, one labelled primary */
 .wcard-actions .wcard-btn { min-height: 40px; border-radius: 10px; padding: 7px 0; }
@@ -240,12 +251,11 @@ const dramCount   = computed(() => {
   height: 148px; padding: 10px;
   background: radial-gradient(ellipse at center, rgba(200,130,42,0.10), var(--bg-input) 72%);
 }
-.sel-ring { background: rgba(18,14,8,0.38); backdrop-filter: blur(2px); }
-
 /* Larger touch targets on coarse pointers */
 @media (pointer: coarse) {
   .wcard-btn { min-height: 40px; }
   .wcard-row-actions .wcard-btn { width: 40px; height: 40px; }
+  .sel-toggle { width: 40px; height: 40px; }
 }
 
 /* ── Compact list row ── */
