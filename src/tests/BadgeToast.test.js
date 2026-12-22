@@ -51,14 +51,14 @@ describe('BadgeToast', () => {
     expect(wrapper.text()).toContain('100 whiskies')
   })
 
-  it('hides after 4000ms', async () => {
+  it('hides after 8000ms', async () => {
     const { BadgeToast, useBadgeToast } = await getMods()
     const { badgeToast, badgeToastVisible } = useBadgeToast()
 
     badgeToast('Trophy', 'Century Club', '100 whiskies')
     expect(badgeToastVisible.value).toBe(true)
 
-    vi.advanceTimersByTime(4000)
+    vi.advanceTimersByTime(8000)
     expect(badgeToastVisible.value).toBe(false)
   })
 })

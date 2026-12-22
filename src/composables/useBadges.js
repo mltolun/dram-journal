@@ -7,6 +7,7 @@ import { myFollowers } from './useSubscriptions.js'
 import { currentUser } from './useAuth.js'
 import { useToast } from './useToast.js'
 import { useBadgeToast } from './useBadgeToast.js'
+import { useNotifications } from './useNotifications.js'
 
 // ── Continent mapping for passport grouping ───────────────────────────────────
 
@@ -187,6 +188,7 @@ export async function checkBadges() {
   if (!currentUser.value) return
   const { toast } = useToast()
   const { badgeToast } = useBadgeToast()
+  const { notify } = useNotifications()
   const j = journal.value
   const f = myFollowers.value
   const ctx = badgeContext(j)
@@ -211,16 +213,16 @@ export async function checkBadges() {
       }
     }
 
-    // In-app badge celebration toast
+    // In-app badge celebration toast…
     badgeToast(def.icon, def.name, def.desc, def.id)
-
-    // Queue email — picked up by the daily process-notifications cron
-    const { error: notifErr } = await sb.from('pending_notifications').insert({
-      type:      'badge_earned',
-      to_email:  currentUser.value.email,
-      meta:      JSON.stringify({ badge_icon: def.id, badge_name: def.name, badge_desc: def.desc }),
+    // …and a persistent entry, because a 4-second toast is easy to miss.
+    // No e-mail: the celebration already happened here.
+    await notify({
+      type:     'badge',
+      userId:   currentUser.value.id,
+      objectId: def.id,
+      payload:  { badge_id: def.id, badge_name: def.name, badge_desc: def.desc, icon: def.icon },
     })
-    if (notifErr) console.warn('badge notification queue failed:', notifErr.message)
   }
 }
 

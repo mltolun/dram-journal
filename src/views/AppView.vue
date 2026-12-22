@@ -452,10 +452,12 @@ function onFabClickOutside(e) {
 onMounted(() => {
   document.addEventListener('click', onFabClickOutside)
   document.addEventListener('keydown', onGlobalKeydown)
+  window.addEventListener('dj:open-add', openAddModal)
 })
 onBeforeUnmount(() => {
   document.removeEventListener('click', onFabClickOutside)
   document.removeEventListener('keydown', onGlobalKeydown)
+  window.removeEventListener('dj:open-add', openAddModal)
 })
 
 watch(activeList, () => {
@@ -747,9 +749,13 @@ function applyDeepLink() {
 
   const open = route.query.open
   const action = typeof open === 'string' ? DEEP_LINKS[open] : null
-  if (route.query.open !== undefined || route.query.auth !== undefined) {
-    const { open: _open, auth: _auth, ...rest } = route.query
+  // Attribution params come from the e-mail senders (withCampaign in
+  // scripts/lib/email-prefs.js). Strip them and record the arrival so the
+  // e-mail funnel can be joined to in-app actions.
+  if (route.query.open !== undefined || route.query.auth !== undefined || route.query.utm_source !== undefined) {
+    const { open: _open, auth: _auth, utm_source, utm_campaign, ...rest } = route.query
     router.replace({ path: route.path, query: rest })
+    if (utm_source === 'email') track('email_click', { campaign: String(utm_campaign || 'unknown') })
   }
   if (action) action()
 }

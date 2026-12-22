@@ -2,9 +2,10 @@ name: Re-engagement
 
 on:
   schedule:
-    # Runs daily at midnight UTC.
-    # The script itself handles per-user timing (preferred day, streak warning window).
-    - cron: '0 0 * * *'
+    # Twice daily. The script handles per-user timing (preferred day, streak
+    # warning window, quiet hours, weekly-digest priority); the second run
+    # catches users who were in quiet hours on the first.
+    - cron: '0 8,16 * * *'
   # Manual trigger for testing (add SEND_EMAILS=false env var below for a dry run)
   workflow_dispatch:
 

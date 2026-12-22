@@ -13,6 +13,9 @@
             <button v-if="activeTab === 'inbox' && unreadCount" class="mark-all-btn" @click="doMarkAllRead">
               {{ t.markAllRead }}
             </button>
+            <button v-else-if="activeTab === 'updates' && unreadNotifCount" class="mark-all-btn" @click="doMarkAllNotifsRead">
+              {{ t.markAllRead }}
+            </button>
             <button class="subs-close" :aria-label="t.close" @click="$emit('close')"><XIcon :size="14" aria-hidden="true" /></button>
           </div>
         </div>
@@ -29,6 +32,17 @@
             <InboxIcon :size="12" aria-hidden="true" />
             {{ t.inboxTab }}
             <span v-if="unreadCount" class="tab-badge">{{ unreadCount }}</span>
+          </button>
+          <button
+            class="inbox-tab"
+            :class="{ active: activeTab === 'updates' }"
+            role="tab"
+            :aria-selected="activeTab === 'updates'"
+            @click="switchTab('updates')"
+          >
+            <BellIcon :size="12" aria-hidden="true" />
+            {{ t.updatesTab }}
+            <span v-if="unreadNotifCount" class="tab-badge">{{ unreadNotifCount }}</span>
           </button>
           <button
             class="inbox-tab"
@@ -75,7 +89,7 @@
             <div class="inbox-follow-actions">
               <button
                 class="follow-accept-btn"
-                @click="doAccept(req.id, req.follower_email)"
+                @click="doAccept(req.id, req.follower_email, req.follower_id)"
                 :disabled="actioning === req.id"
                 :aria-busy="actioning === req.id"
                 :aria-label="actioning === req.id ? t.processing : t.accept"
@@ -167,6 +181,22 @@
                   :disabled="addedIds.has(msg.id)" @click.stop="addSharedToWishlist(msg)">
                   {{ addedIds.has(msg.id) ? t.added : t.addToMyWishlist }}
                 </button>
+
+                <!-- Reply closes the loop: without it a shared dram is one-way. -->
+                <div v-if="msg.whisky_payload.msg_type !== 'feature_request'" class="inbox-reply">
+                  <div class="inbox-reply-presets">
+                    <button v-for="p in replyPresets" :key="p" type="button" class="inbox-reply-chip"
+                      :disabled="replying" @click.stop="reply(msg, p)">{{ p }}</button>
+                  </div>
+                  <div class="inbox-reply-row">
+                    <input v-model="replyText[msg.id]" type="text" class="inbox-reply-input"
+                      :placeholder="t.replyPlaceholder" maxlength="280"
+                      @click.stop @keydown.enter.prevent="reply(msg, replyText[msg.id])" />
+                    <button type="button" class="inbox-reply-send"
+                      :disabled="replying || !(replyText[msg.id] || '').trim()"
+                      @click.stop="reply(msg, replyText[msg.id])">{{ t.replySend }}</button>
+                  </div>
+                </div>
               </div>
               <div class="inbox-expand-hint" aria-hidden="true">
                 {{ expanded === msg.id ? t.frLess : t.frDetails }}
@@ -174,6 +204,37 @@
             </template>
           </div>
 
+        </div>
+      </template>
+
+      <!-- ── UPDATES TAB (persistent notifications) ── -->
+      <template v-else-if="activeTab === 'updates'">
+        <div v-if="notifications.length === 0" class="inbox-empty">
+          <div class="empty-icon"><BellIcon :size="36" /></div>
+          <div>{{ t.updatesEmpty }}</div>
+        </div>
+        <div v-else class="inbox-list">
+          <div
+            v-for="n in notifications"
+            :key="n.id"
+            class="inbox-item inbox-item--btn"
+            :class="{ unread: !n.read_at }"
+            role="button" tabindex="0"
+            @click="openNotification(n)"
+            @keydown.enter.prevent="openNotification(n)"
+          >
+            <div class="inbox-item-header">
+              <div class="inbox-meta">
+                <span class="inbox-type-pill" :class="n.type === 'badge' ? 'inbox-type-pill--whisky' : 'inbox-type-pill--follow'">
+                  {{ n.type === 'badge' ? t.notifBadge : t.notifFollow }}
+                </span>
+                <span class="inbox-dot">·</span>
+                <span class="inbox-date">{{ formatDate(n.created_at) }}</span>
+              </div>
+            </div>
+            <div class="inbox-whisky-name">{{ notifTitle(n) }}</div>
+            <div class="inbox-whisky-sub">{{ notifBody(n) }}</div>
+          </div>
         </div>
       </template>
 
@@ -253,8 +314,10 @@
 
 <script setup>
 import { ref, computed, onMounted } from 'vue'
-import { Sparkles as SparklesIcon, Settings as SettingsIcon, Check as CheckIcon, X as XIcon, GlassWater as GlassWaterIcon, Mailbox as MailboxIcon, Star as StarIcon, Inbox as InboxIcon, Send as SendIcon } from 'lucide-vue-next'
+import { Sparkles as SparklesIcon, Settings as SettingsIcon, Check as CheckIcon, X as XIcon, GlassWater as GlassWaterIcon, Mailbox as MailboxIcon, Star as StarIcon, Inbox as InboxIcon, Send as SendIcon, Bell as BellIcon } from 'lucide-vue-next'
 import { useMessages, inbox, sent, unreadCount } from '../composables/useMessages.js'
+import { useNotifications } from '../composables/useNotifications.js'
+import { statsOpen } from '../composables/usePanels.js'
 import { useSubscriptions, pendingRequests } from '../composables/useSubscriptions.js'
 import { useI18n } from '../composables/useI18n.js'
 import { useDialog } from '../composables/useDialog.js'
@@ -266,7 +329,8 @@ import { track } from '../lib/analytics.js'
 
 const emit = defineEmits(['close'])
 
-const { loadInbox, loadSent, markRead, markAllRead, deleteMessage, deleteSentMessage } = useMessages()
+const { loadInbox, loadSent, markRead, markAllRead, deleteMessage, deleteSentMessage, sendMessage } = useMessages()
+const { notifications, unreadNotifCount, loadNotifications, markNotifRead, markAllNotifsRead } = useNotifications()
 const { loadSubscriptions, acceptRequest, removeSubscription } = useSubscriptions()
 const { t, locale } = useI18n()
 const { confirmAction } = useConfirm()
@@ -302,7 +366,7 @@ const sentLoaded     = ref(false)
 
 // Total badge count: unread messages + pending follow requests
 const totalCount = computed(() =>
-  unreadCount.value + pendingRequests.value.length
+  unreadCount.value + pendingRequests.value.length + unreadNotifCount.value
 )
 
 // Used to check empty state
@@ -311,7 +375,7 @@ const allItems = computed(() =>
 )
 
 onMounted(async () => {
-  await Promise.all([loadInbox(), loadSubscriptions()])
+  await Promise.all([loadInbox(), loadSubscriptions(), loadNotifications()])
 })
 
 async function switchTab(tab) {
@@ -343,10 +407,10 @@ function expandSent(msg) {
   expandedSentId.value = expandedSentId.value === msg.id ? null : msg.id
 }
 
-async function doAccept(id, email) {
+async function doAccept(id, email, followerId) {
   actioning.value = id
   try {
-    await acceptRequest(id, email)
+    await acceptRequest(id, email, followerId)
     toast(t.value.requestAccepted(email))
   } catch (e) {
     console.error('acceptRequest failed:', e)
@@ -376,6 +440,60 @@ async function doMarkAllRead() {
   } catch (e) {
     console.error('markAllRead failed:', e)
     toast('⚠ ' + t.value.actionFailed)
+  }
+}
+
+async function doMarkAllNotifsRead() {
+  try {
+    await markAllNotifsRead()
+  } catch (e) {
+    console.error('markAllNotifsRead failed:', e)
+    toast('⚠ ' + t.value.actionFailed)
+  }
+}
+
+function openNotification(n) {
+  markNotifRead(n.id)
+  // Take the notification's CTA to where it happened.
+  if (n.type === 'badge') statsOpen.value = true
+}
+
+function senderName(email) {
+  return String(email || '').split('@')[0]
+}
+
+function notifTitle(n) {
+  if (n.type === 'badge') return n.payload?.badge_name || t.value.notifBadge
+  if (n.type === 'follow_accepted') return t.value.followAcceptedTitle(senderName(n.actor_email || n.payload?.from_email))
+  return t.value.notifFollow
+}
+
+function notifBody(n) {
+  if (n.type === 'badge') return n.payload?.badge_desc || ''
+  if (n.type === 'follow_accepted') return t.value.followAcceptedBody
+  return ''
+}
+
+const replying = ref(false)
+const replyText = ref({})
+const replyPresets = computed(() => [t.value.replyThanks, t.value.replyAdded, t.value.replyNotForMe])
+
+async function reply(msg, text) {
+  const body = String(text || '').trim()
+  if (!body || replying.value) return
+  replying.value = true
+  try {
+    // Strip the sender's note so the reply carries the bottle, not their words.
+    const { _message, ...whisky } = msg.whisky_payload || {}
+    await sendMessage(msg.sender_id, msg.sender_email, whisky, body)
+    track('inbox_replied', { preset: replyPresets.value.includes(body) })
+    toast(t.value.replySent)
+    replyText.value = { ...replyText.value, [msg.id]: '' }
+  } catch (e) {
+    console.error('reply failed:', e)
+    toast('⚠ ' + t.value.actionFailed)
+  } finally {
+    replying.value = false
   }
 }
 
@@ -541,6 +659,15 @@ function formatDate(iso) {
 }
 .inbox-save-btn { margin-top: 12px; padding: 8px 14px; border-radius: 999px; border: 0.5px solid var(--amber); background: rgba(200,130,42,0.12); color: var(--amber-light); font: inherit; font-size: 0.78rem; font-weight: 600; cursor: pointer; }
 .inbox-save-btn:disabled { opacity: 0.55; cursor: default; }
+.inbox-reply { margin-top: 12px; padding-top: 10px; border-top: 0.5px dashed var(--border); }
+.inbox-reply-presets { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.inbox-reply-chip { padding: 5px 10px; border-radius: 999px; border: 0.5px solid var(--border); background: none; color: var(--text-secondary); font: inherit; font-size: 0.72rem; cursor: pointer; }
+.inbox-reply-chip:hover:not(:disabled) { border-color: var(--amber); color: var(--amber-light); }
+.inbox-reply-row { display: flex; gap: 6px; }
+.inbox-reply-input { flex: 1; min-width: 0; padding: 8px 10px; border-radius: 6px; border: 0.5px solid var(--border); background: var(--bg-card); color: var(--text-primary); font: inherit; font-size: 0.78rem; }
+.inbox-reply-input:focus { outline: none; border-color: var(--amber); }
+.inbox-reply-send { padding: 8px 14px; border-radius: 6px; border: 0.5px solid var(--amber); background: var(--amber); color: var(--on-amber); font: inherit; font-size: 0.78rem; font-weight: 600; cursor: pointer; }
+.inbox-reply-send:disabled, .inbox-reply-chip:disabled { opacity: 0.5; cursor: default; }
 .inbox-item--btn {
   width: 100%;
   text-align: left;

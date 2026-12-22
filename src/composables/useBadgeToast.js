@@ -22,7 +22,7 @@ function showNext() {
     badgeToastVisible.value = false
     // brief gap before the next celebration
     badgeTimer = setTimeout(showNext, 350)
-  }, 4000)
+  }, 8000)
 }
 
 export function useBadgeToast() {

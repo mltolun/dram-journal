@@ -17,7 +17,7 @@
 import { emailIcon, emailIconImg } from './email-icons.js'
 import { unsubscribeHeaders } from './lib/email-prefs.js'
 import { escapeHtml } from './lib/html.js'
-import { APP_URL, appLink, EMAIL_PREFS_URL } from './lib/email-prefs.js'
+import { APP_URL, appLink, EMAIL_PREFS_URL, unsubscribeUrl, withCampaign } from './lib/email-prefs.js'
 
 const RESEND_API_KEY = process.env.RESEND_API_KEY
 const EMAIL_FROM     = process.env.EMAIL_FROM || 'The Dram Journal <hello@dramjournal.online>'
@@ -35,6 +35,7 @@ const CREAM       = '#111111'
 const STRINGS = {
   en: {
     footerManage: 'Manage email preferences',
+    footerUnsub:  'Unsubscribe',
     // Streak warning
     streakTag:        '✦ Streak at risk',
     streakUrgency0:   'Tonight is the last chance to keep it going.',
@@ -107,6 +108,7 @@ const STRINGS = {
   },
   es: {
     footerManage: 'Gestionar preferencias de correo',
+    footerUnsub:  'Cancelar suscripción',
     // Streak warning
     streakTag:        '✦ Racha en riesgo',
     streakUrgency0:   'Esta noche es tu última oportunidad.',
@@ -182,6 +184,8 @@ const STRINGS = {
 // Active strings — set at the start of sendReengagementEmail based on locale.
 // Sequential sends (no parallelism) make this safe.
 let _s = STRINGS.en
+// One-click unsubscribe target for the footer of the e-mail being built.
+let _unsubUrl = EMAIL_PREFS_URL
 
 // ── Shared shell ──────────────────────────────────────────────────────────────
 
@@ -219,6 +223,7 @@ function shell(body) {
               <div style="font-family:'JetBrains Mono',monospace;font-size:9px;letter-spacing:0.06em;
                           color:#999999;text-align:center;">
                 <a href="${EMAIL_PREFS_URL}" style="color:#666666;text-decoration:underline;">${_s.footerManage}</a> ·
+                <a href="${_unsubUrl}" style="color:#666666;text-decoration:underline;">${_s.footerUnsub || 'Unsubscribe'}</a> ·
                 <a href="${APP_URL}" style="color:${AMBER_LIGHT};text-decoration:none;">dramjournal.online</a>
               </div>
             </td>
@@ -290,7 +295,7 @@ function streakWarningHtml({ streak, daysLeft, badge }) {
     </tr>
     <tr>
       <td align="center" style="padding:20px 32px 20px;">
-        <a href="${appLink('add')}"
+        <a href="${withCampaign(appLink('add'), 'reminders')}"
            style="display:inline-block;background:${AMBER};color:${PEAT};
                   font-family:'JetBrains Mono',monospace;font-size:11px;letter-spacing:0.15em;
                   text-transform:uppercase;text-decoration:none;padding:11px 26px;
@@ -321,7 +326,7 @@ function streakWarningText({ streak, daysLeft, badge }) {
 ${_s.streakHeadline(streak, dayLabel)}. ${_s.streakBody}
 ${urgency}${badgeLine}
 
-${_s.txtLogJournal}: ${appLink('add')}
+${_s.txtLogJournal}: ${withCampaign(appLink('add'), 'reminders')}
 
 ${_s.txtSignoff}`
 }
@@ -367,7 +372,7 @@ function badgeProximityHtml({ badge }) {
     </tr>
     <tr>
       <td align="center" style="padding:20px 32px 28px;">
-        <a href="${appLink('stats')}"
+        <a href="${withCampaign(appLink('stats'), 'reminders')}"
            style="display:inline-block;background:${AMBER};color:${PEAT};
                   font-family:'JetBrains Mono',monospace;font-size:11px;letter-spacing:0.15em;
                   text-transform:uppercase;text-decoration:none;padding:11px 26px;
@@ -388,7 +393,7 @@ ${glyph} ${badge.name}
 ${_s.badgeBodyTxt(badge.rem, plural)}
 ${_s.badgeProgress}: ${badge.target - badge.rem} / ${badge.target}
 
-${_s.txtOpenJournal}: ${appLink('stats')}
+${_s.txtOpenJournal}: ${withCampaign(appLink('stats'), 'reminders')}
 
 ${_s.txtSignoff}`
 }
@@ -470,7 +475,7 @@ function lapsedHtml({ friendActivity, stats, daysSince }) {
     </tr>
     <tr>
       <td align="center" style="padding:20px 32px 28px;">
-        <a href="${appLink('feed')}"
+        <a href="${withCampaign(appLink('feed'), 'reminders')}"
            style="display:inline-block;background:${AMBER};color:${PEAT};
                   font-family:'JetBrains Mono',monospace;font-size:11px;letter-spacing:0.15em;
                   text-transform:uppercase;text-decoration:none;padding:11px 26px;
@@ -497,7 +502,7 @@ ${_s.lapsedYourJournal}
   ${stats.countries} ${_s.lapsedCountryLabel(stats.countries)}
 ${friendLines}
 
-${_s.txtOpenJournal}: ${appLink('feed')}
+${_s.txtOpenJournal}: ${withCampaign(appLink('feed'), 'reminders')}
 
 ${_s.txtSignoff}`
 }
@@ -539,7 +544,7 @@ function finalNudgeHtml({ stats }) {
     </tr>
     <tr>
       <td align="center" style="padding:20px 32px 28px;">
-        <a href="${appLink()}"
+        <a href="${withCampaign(appLink(), 'reminders')}"
            style="display:inline-block;background:${AMBER};color:${PEAT};
                   font-family:'JetBrains Mono',monospace;font-size:11px;letter-spacing:0.15em;
                   text-transform:uppercase;text-decoration:none;padding:11px 26px;
@@ -558,7 +563,7 @@ ${_s.finalTxtBody}
   ${stats.total} ${_s.lapsedWhiskyLabel(stats.total)}
   ${stats.countries} ${_s.lapsedCountryLabel(stats.countries)}
 
-${_s.txtOpenJournal}: ${appLink()}
+${_s.txtOpenJournal}: ${withCampaign(appLink(), 'reminders')}
 
 ${_s.txtSignoff}`
 }
@@ -597,7 +602,7 @@ function onboardingHtml(stage = 0) {
     </tr>
     <tr>
       <td align="center" style="padding:20px 32px 28px;">
-        <a href="${appLink('add')}"
+        <a href="${withCampaign(appLink('add'), 'reminders')}"
            style="display:inline-block;background:${AMBER};color:${PEAT};
                   font-family:'JetBrains Mono',monospace;font-size:11px;letter-spacing:0.15em;
                   text-transform:uppercase;text-decoration:none;padding:11px 26px;
@@ -617,7 +622,7 @@ ${_b}
 
 ${_s.onboardingTxtBadge}
 
-${_s.txtOpenJournal}: ${appLink('add')}
+${_s.txtOpenJournal}: ${withCampaign(appLink('add'), 'reminders')}
 
 ${_s.txtSignoff}`
 }
@@ -641,6 +646,7 @@ export async function sendReengagementEmail(toEmail, type, payload, locale = 'en
   if (!RESEND_API_KEY) throw new Error('RESEND_API_KEY env var is not set')
 
   _s = STRINGS[locale] ?? STRINGS.en
+  _unsubUrl = unsubscribeUrl(toEmail, 'reminders')
 
   const { streak = 0, daysLeft = 3, badge = null,
           friendActivity = [], stats = {}, daysSince = 0 } = payload

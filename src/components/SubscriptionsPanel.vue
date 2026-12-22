@@ -38,7 +38,7 @@
         <div class="sub-row" v-for="req in pendingRequests" :key="req.id">
           <span class="sub-email">{{ req.follower_email || req.follower_id.slice(0, 8) + '…' }}</span>
           <div class="sub-actions">
-            <button class="sub-btn sub-btn--accept" :disabled="actioning === req.id" @click="doAccept(req.id, req.follower_email)">{{ actioning === req.id ? t.processing : t.accept }}</button>
+            <button class="sub-btn sub-btn--accept" :disabled="actioning === req.id" @click="doAccept(req.id, req.follower_email, req.follower_id)">{{ actioning === req.id ? t.processing : t.accept }}</button>
             <button class="sub-btn sub-btn--remove" :disabled="actioning === req.id" @click="doDecline(req.id)">{{ t.decline }}</button>
           </div>
         </div>
@@ -138,10 +138,10 @@ async function doFollow() {
   }
 }
 
-async function doAccept(id, requesterEmail) {
+async function doAccept(id, requesterEmail, requesterId) {
   actioning.value = id
   try {
-    await acceptRequest(id, requesterEmail)
+    await acceptRequest(id, requesterEmail, requesterId)
     toast(t.value.requestAccepted(requesterEmail))
   } catch (e) {
     console.error('acceptRequest failed:', e)

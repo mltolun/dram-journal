@@ -22,7 +22,7 @@
 
 import { createClient } from '@supabase/supabase-js'
 import { sendReengagementEmail } from './send-reengagement-email.js'
-import { wantsEmail, recordSend, sentToday } from './lib/email-prefs.js'
+import { wantsEmail, recordSend, sentToday, isSuppressed, inQuietHours, localDow } from './lib/email-prefs.js'
 
 const SUPABASE_URL         = process.env.SUPABASE_URL
 const SUPABASE_SERVICE_KEY = process.env.SUPABASE_SERVICE_KEY
@@ -229,7 +229,7 @@ async function main() {
   while (true) {
     const { data: { users }, error } = await sb.auth.admin.listUsers({ page, perPage: 1000 })
     if (error || !users?.length) break
-    for (const u of users) if (u.email) emailMap[u.id] = { email: u.email, createdAt: u.created_at, locale: u.user_metadata?.locale || 'en', reminders: wantsEmail(u, 'reminders') }
+    for (const u of users) if (u.email) emailMap[u.id] = { email: u.email, createdAt: u.created_at, locale: u.user_metadata?.locale || 'en', reminders: wantsEmail(u, 'reminders'), timezone: u.user_metadata?.timezone || 'UTC' }
     if (users.length < 1000) break
     page++
   }
@@ -243,44 +243,45 @@ async function main() {
     skipped++
   }
 
-  for (const [userId, { email, createdAt, locale, reminders }] of Object.entries(emailMap)) {
+  for (const [userId, { email, createdAt, locale, reminders, timezone }] of Object.entries(emailMap)) {
     const raw = userRaw[userId]
 
-    // ── Users with no journal entries: onboarding nudge ───────────────────
+    // ── Users with no journal entries: D0 → D2 → D7 onboarding ────────────
     if (!raw) {
       if (!reminders) { skip(email, 'reminder e-mails switched off'); continue }
-      // Give new users 48h before nudging
       const accountAgeDays = (today - new Date(createdAt)) / 86400000
-      if (accountAgeDays < 2) { skip(email, 'too new (< 48h)'); continue }
+      if (accountAgeDays < 0.25) { skip(email, 'too new (< 6h)'); continue }
 
       const existingRec = streakByUser[userId] ?? {}
+      const sentStages  = existingRec.reengagement_emails_sent ?? 0
 
-      // Same sunset and frequency-cap rules as other segments
-      if ((existingRec.reengagement_emails_sent ?? 0) >= 3) {
-        skip(email, 'sunset (3 onboarding emails ignored)'); continue
-      }
+      // Age picks the stage; each stage sends at most once. A user who
+      // arrives late gets only the newest message, never a backlog.
+      const stage = accountAgeDays >= 7 ? 2 : accountAgeDays >= 2 ? 1 : 0
+      if (sentStages > stage) { skip(email, `onboarding stage ${stage} already sent`); continue }
       if (existingRec.last_reengagement_sent_at) {
-        const daysSinceEmail = (today - new Date(existingRec.last_reengagement_sent_at)) / 86400000
-        if (daysSinceEmail < 7) { skip(email, `freq-cap (last email ${Math.round(daysSinceEmail)}d ago)`); continue }
+        const hoursSince = (today - new Date(existingRec.last_reengagement_sent_at)) / 3_600_000
+        if (hoursSince < 20) { skip(email, `freq-cap (sent ${Math.round(hoursSince)}h ago)`); continue }
       }
+      if (inQuietHours(timezone)) { skip(email, `quiet hours (${timezone})`); continue }
 
       if (!SEND_EMAILS) {
-        console.log(`   [dry-run] would send onboarding → ${email}`)
+        console.log(`   [dry-run] would send onboarding stage ${stage} → ${email}`)
         skipped++; continue
       }
 
       try {
-        await sendReengagementEmail(email, 'onboarding', { stage: Math.min(2, existingRec.reengagement_emails_sent ?? 0) }, locale)
+        await sendReengagementEmail(email, 'onboarding', { stage }, locale)
         await recordSend(sb, email, 'reminders', userId)
         await sb.from('user_streaks').upsert({
           user_id:                   userId,
           current_streak:            0,
           best_streak:               0,
-          reengagement_emails_sent:  (existingRec.reengagement_emails_sent ?? 0) + 1,
+          reengagement_emails_sent:  stage + 1,
           last_reengagement_sent_at: today.toISOString(),
           updated_at:                today.toISOString(),
         })
-        console.log(`   ✉ onboarding → ${email}`)
+        console.log(`   ✉ onboarding stage ${stage} → ${email}`)
         sent++
       } catch (err) {
         console.error(`   ✗ Failed for ${email}: ${err.message}`)
@@ -335,6 +336,10 @@ async function main() {
     // ── Opted out of reminders in the app's e-mail preferences ───────────
     if (!reminders) { skip(email, 'reminder e-mails switched off'); continue }
 
+    // ── Hard suppression + humane send window ─────────────────────────────
+    if (await isSuppressed(sb, email)) { skip(email, 'address bounced/complained'); continue }
+    if (inQuietHours(timezone)) { skip(email, `quiet hours (${timezone})`); continue }
+
     // ── Sunset policy: stop after 3 ignored emails for churned users ──────
     if (segment === 'churned' && (existingRec.reengagement_emails_sent ?? 0) >= 3) {
       skip(email, `sunset (${existingRec.reengagement_emails_sent} emails ignored)`); continue
@@ -356,6 +361,11 @@ async function main() {
       !loggedThisWk &&
       isLateWeek &&
       existingRec.streak_warned_week !== thisWeek
+
+    // The weekly digest owns the user's Monday; only urgency may share it.
+    if (localDow(timezone) === 1 && !wantStreakWarn) {
+      skip(email, 'weekly digest day'); continue
+    }
 
     if (prefDow !== null && todayDow !== prefDow && !wantStreakWarn) {
       const DOW = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat']

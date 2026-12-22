@@ -11,7 +11,7 @@
  */
 
 import { escapeHtml, safeImageUrl, photoHostsFromEnv } from './lib/html.js'
-import { unsubscribeHeaders } from './lib/email-prefs.js'
+import { unsubscribeHeaders, unsubscribeUrl, withCampaign } from './lib/email-prefs.js'
 import { appLink, EMAIL_PREFS_URL } from './lib/email-prefs.js'
 
 const RESEND_API_KEY = process.env.RESEND_API_KEY
@@ -50,6 +50,7 @@ const STRINGS = {
     generatedOn:      (dateStr) => `Generated on ${dateStr}`,
     footerSub: "Every Monday, ish. Worth opening with coffee.",
     footerPrefs:      'Manage email preferences',
+    footerUnsub:      'Unsubscribe',
     rated:            'Rated',
     addedToJournal:   'Added to journal',
     loggedAnotherDram:'Logged another dram',
@@ -63,7 +64,7 @@ const STRINGS = {
     txtAdded:         'Added to journal',
     txtLoggedDram:    'Logged another dram',
     txtGeneratedOn:   (dateStr) => `Generated on ${dateStr}`,
-    txtOpen:          `Open your journal at ${appLink('wishlist')}\n\nManage email preferences: ${EMAIL_PREFS_URL}`,
+    txtOpen:          `Open your journal at ${withCampaign(appLink('wishlist'), 'weekly')}\n\nManage email preferences: ${EMAIL_PREFS_URL}`,
     txtSignoff:       'Sláinte',
   },
   es: {
@@ -81,6 +82,7 @@ const STRINGS = {
     generatedOn:      (dateStr) => `Generado el ${dateStr}`,
     footerSub: "Cada lunes, más o menos. Ideal con un café.",
     footerPrefs:      'Gestionar preferencias de correo',
+    footerUnsub:      'Cancelar suscripción',
     rated:            'Valoró',
     addedToJournal:   'Añadió al diario',
     loggedAnotherDram:'Registró otro dram',
@@ -94,13 +96,15 @@ const STRINGS = {
     txtAdded:         'Añadió al diario',
     txtLoggedDram:    'Registró otro dram',
     txtGeneratedOn:   (dateStr) => `Generado el ${dateStr}`,
-    txtOpen:          `Abre tu diario en ${appLink('wishlist')}\n\nGestionar preferencias de correo: ${EMAIL_PREFS_URL}`,
+    txtOpen:          `Abre tu diario en ${withCampaign(appLink('wishlist'), 'weekly')}\n\nGestionar preferencias de correo: ${EMAIL_PREFS_URL}`,
     txtSignoff:       'Sláinte',
   },
 }
 
 // Active strings — set at the start of sendWeeklyEmail based on locale.
 let _s = STRINGS.en
+// One-click unsubscribe target for the footer of the e-mail being built.
+let _unsubUrl = EMAIL_PREFS_URL
 
 // Colour palette
 const AMBER       = '#A8620A'
@@ -521,7 +525,7 @@ function buildEmailHtml(recs, followerActivity, authorEmailMap, generatedAt) {
           <!-- ── CTA ── -->
           <tr>
             <td align="center" style="padding:16px 32px 28px;">
-              <a href="${appLink('wishlist')}"
+              <a href="${withCampaign(appLink('wishlist'), 'weekly')}"
                  style="display:inline-block;background:${AMBER};color:${PEAT};
                         font-family:'JetBrains Mono',monospace;font-size:11px;letter-spacing:0.15em;
                         text-transform:uppercase;text-decoration:none;padding:12px 28px;
@@ -545,7 +549,8 @@ function buildEmailHtml(recs, followerActivity, authorEmailMap, generatedAt) {
                     <div style="font-family:'JetBrains Mono',monospace;font-size:9px;letter-spacing:0.06em;
                                 color:#999999;margin-top:4px;">
                       ${_s.footerSub} ·
-                      <a href="${EMAIL_PREFS_URL}" style="color:#666666;text-decoration:underline;">${_s.footerPrefs}</a>
+                      <a href="${EMAIL_PREFS_URL}" style="color:#666666;text-decoration:underline;">${_s.footerPrefs}</a> ·
+                      <a href="${_unsubUrl}" style="color:#666666;text-decoration:underline;">${_s.footerUnsub}</a>
                     </div>
                   </td>
                   <td align="right">
@@ -628,16 +633,22 @@ ${_s.txtSignoff}`
  * @param {Object} authorEmailMap   - map of user_id → email for activity authors
  * @param {string} generatedAt      - ISO timestamp
  * @param {string} [locale='en']    - 'en' or 'es'
+ * @param {'named'|'question'} [variant='named'] - subject-line experiment arm
  */
-export async function sendWeeklyEmail(toEmail, recs, followerActivity, authorEmailMap, generatedAt, locale = 'en') {
+export async function sendWeeklyEmail(toEmail, recs, followerActivity, authorEmailMap, generatedAt, locale = 'en', variant = 'named') {
   if (!RESEND_API_KEY) throw new Error('RESEND_API_KEY env var is not set')
 
   _s = STRINGS[locale] ?? STRINGS.en
+  _unsubUrl = unsubscribeUrl(toEmail, 'weekly')
 
   const html = buildEmailHtml(recs, followerActivity, authorEmailMap, generatedAt)
   const text = buildEmailText(recs, followerActivity, authorEmailMap, generatedAt)
 
-  const subject = recs?.[0]?.name ? (_s.subjectNamed?.(recs[0].name, followerActivity?.length || 0) || _s.subject) : _s.subject
+  // Experiment arm is encoded in the tag so email_events can be split by
+  // variant (open/click per arm) without a second table.
+  const subject = variant === 'question'
+    ? _s.subject
+    : (recs?.[0]?.name ? (_s.subjectNamed?.(recs[0].name, followerActivity?.length || 0) || _s.subject) : _s.subject)
 
   const res = await fetch('https://api.resend.com/emails', {
     method: 'POST',
@@ -645,7 +656,7 @@ export async function sendWeeklyEmail(toEmail, recs, followerActivity, authorEma
       'Content-Type': 'application/json',
       'Authorization': `Bearer ${RESEND_API_KEY}`,
     },
-    body: JSON.stringify({ from: EMAIL_FROM, to: [toEmail], subject, html, text, headers: unsubscribeHeaders(toEmail, 'weekly'), tags: [{ name: 'kind', value: 'weekly' }] }),
+    body: JSON.stringify({ from: EMAIL_FROM, to: [toEmail], subject, html, text, headers: unsubscribeHeaders(toEmail, 'weekly'), tags: [{ name: 'kind', value: `weekly_${variant}` }] }),
   })
 
   const data = await res.json()

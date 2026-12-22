@@ -38,4 +38,4 @@ export function sbFetch(env, path, init = {}) {
   })
 }
 
-export const KINDS = { weekly: 'weekly', reminders: 'reminders', activity: 'activity' }
+export const KINDS = { weekly: 'weekly', reminders: 'reminders', social: 'social', updates: 'updates', activity: 'activity' }

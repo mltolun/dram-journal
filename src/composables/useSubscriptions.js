@@ -1,6 +1,7 @@
 import { ref } from 'vue'
 import { sb } from '../lib/supabase.js'
 import { currentUser } from './useAuth.js'
+import { useNotifications } from './useNotifications.js'
 
 export const pendingRequests     = ref([])   // people who want to follow me
 export const myFollowing         = ref([])   // people I follow (accepted)
@@ -86,7 +87,7 @@ export function useSubscriptions() {
   // ── Accept a pending request ──────────────────────────────────────────────
   // requesterEmail passed in from SubscriptionsPanel which already has it
 
-  async function acceptRequest(subscriptionId, requesterEmail) {
+  async function acceptRequest(subscriptionId, requesterEmail, requesterId = null) {
     const { error } = await sb
       .from('subscriptions')
       .update({ status: 'accepted' })
@@ -99,6 +100,16 @@ export function useSubscriptions() {
     // Queue notification — daily Action will send the email
     if (requesterEmail) {
       queueNotification('follow_accepted', requesterEmail, currentUser.value.email)
+    }
+    // Persistent in-app notice for the requester (survives the e-mail delay)
+    if (requesterId) {
+      const { notify } = useNotifications()
+      await notify({
+        type:     'follow_accepted',
+        userId:   requesterId,
+        objectId: subscriptionId,
+        payload:  { from_email: currentUser.value.email },
+      })
     }
   }
 

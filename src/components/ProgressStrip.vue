@@ -1,9 +1,9 @@
 <template>
   <!-- Phones only: the sidebar's Quick Stats (which carries this on desktop) is hidden there. -->
-  <button v-if="visible" type="button" class="progress-strip" @click="statsOpen = true" :aria-label="t.statsAndBadges">
+  <button v-if="visible" type="button" class="progress-strip" @click="onStripClick" :aria-label="streakDue ? t.streakDue(streak.weeks) : t.statsAndBadges">
     <span v-if="streak.weeks >= 1" class="ps-streak" :class="{ 'ps-streak--due': !streak.loggedThisWeek }">
       <FlameIcon :size="14" aria-hidden="true" />
-      <span>{{ t.streakWeeks(streak.weeks) }}</span>
+      <span>{{ streak.loggedThisWeek ? t.streakWeeks(streak.weeks) : t.streakDue(streak.weeks) }}</span>
     </span>
     <span v-if="nextBadge" class="ps-badge">
       <span class="ps-badge-top">
@@ -32,6 +32,13 @@ const { badges } = useBadges()
 const visible = computed(() => journal.value.length > 0)
 
 const streak = computed(() => weekStreak(dramLogs.value.map(l => l.tasted_at || l.created_at)))
+const streakDue = computed(() => streak.value.weeks >= 1 && !streak.value.loggedThisWeek)
+
+// A due streak is a call to action, not a statistic: go straight to logging.
+function onStripClick() {
+  if (streakDue.value) window.dispatchEvent(new CustomEvent('dj:open-add'))
+  else statsOpen.value = true
+}
 
 // Same rule as the desktop sidebar: the unearned badge closest to completion.
 const nextBadge = computed(() =>

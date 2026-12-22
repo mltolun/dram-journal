@@ -6,6 +6,7 @@
         <div class="badge-toast-icon"><component :is="BADGE_ICON_MAP[badgeToastData.icon]" :size="38" /></div>
         <div class="badge-toast-name">{{ t.badges[badgeToastData.id]?.name ?? badgeToastData.name }}</div>
         <div class="badge-toast-desc">{{ t.badges[badgeToastData.id]?.desc ?? badgeToastData.desc }}</div>
+        <button type="button" class="badge-toast-cta" @click="openBadge">{{ t.badgeViewCta }}</button>
       </div>
     </Transition>
   </Teleport>
@@ -14,12 +15,20 @@
 <script setup>
 import { useBadgeToast } from '../composables/useBadgeToast.js'
 import { useI18n } from '../composables/useI18n.js'
+import { statsOpen } from '../composables/usePanels.js'
+import { track } from '../lib/analytics.js'
 import { GlassWater, Hash, Trophy, Globe, Flame, Star, FlaskConical, Users } from 'lucide-vue-next'
 
 const BADGE_ICON_MAP = { GlassWater, Hash, Trophy, Globe, Flame, Star, FlaskConical, Users }
 
 const { badgeToastData, badgeToastVisible } = useBadgeToast()
 const { t } = useI18n()
+
+function openBadge() {
+  track('badge_toast_clicked', { badge: badgeToastData.value?.id })
+  badgeToastVisible.value = false
+  statsOpen.value = true
+}
 </script>
 
 <style scoped>
@@ -75,6 +84,22 @@ const { t } = useI18n()
   line-height: 1.4;
   max-width: 180px;
 }
+
+.badge-toast-cta {
+  pointer-events: auto;
+  margin-top: 8px;
+  padding: 6px 16px;
+  border-radius: 999px;
+  border: 0.5px solid var(--amber, #A8620A);
+  background: rgba(200, 130, 42, 0.12);
+  color: var(--amber-light, #C8822A);
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.7rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.badge-toast-cta:hover { background: rgba(200, 130, 42, 0.22); }
 
 /* Transition */
 .badge-toast-enter-active { transition: opacity 0.3s ease, translate 0.3s ease; }

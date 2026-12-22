@@ -2,10 +2,11 @@ name: Whisky Recommendations (daily, local-Monday mail)
 
 on:
   schedule:
-    # Daily at 07:00 UTC — the script itself gates each user to their
-    # local Monday (timezone from user metadata) for the e-mail, while
-    # in-app picks refresh at most weekly.
-    - cron: '0 7 * * *'
+    # Every 6 hours so every timezone has a run inside its local morning
+    # window; the script gates each user to their local Monday 06:00–11:00
+    # (timezone from user metadata) for the e-mail, while in-app picks
+    # refresh at most weekly.
+    - cron: '0 2,8,14,20 * * *'
   # Allow manual trigger from the GitHub Actions tab for testing
   workflow_dispatch:
 

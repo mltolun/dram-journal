@@ -39,6 +39,26 @@ const EVENT_MAP = {
   'email.failed': 'failed',
 }
 
+/** Resend tags arrive as [{name, value}] (or an object in older payloads). */
+function kindOf(evt) {
+  const tags = evt.data?.tags
+  if (Array.isArray(tags)) return tags.find((t) => t?.name === 'kind')?.value || 'unknown'
+  if (tags && typeof tags === 'object') return tags.kind || 'unknown'
+  return 'unknown'
+}
+
+/** Best-effort join key for segmentation; null never blocks the event write. */
+async function userIdForEmail(env, email) {
+  try {
+    const res = await fetch(`${env.SUPABASE_URL}/auth/v1/admin/users?email=${encodeURIComponent(email)}`, {
+      headers: { apikey: env.SUPABASE_SERVICE_KEY, Authorization: `Bearer ${env.SUPABASE_SERVICE_KEY}` },
+    })
+    if (!res.ok) return null
+    const data = await res.json().catch(() => null)
+    return data?.users?.[0]?.id ?? null
+  } catch { return null }
+}
+
 export async function onRequestPost(ctx) {
   const { request, env } = ctx
   const payload = await request.text()
@@ -53,14 +73,28 @@ export async function onRequestPost(ctx) {
   const email = (evt.data?.to?.[0] || evt.data?.email || '').toLowerCase()
   if (!email) return new Response('no recipient', { status: 200 })
 
-  // Best-effort user lookup for segmentation joins.
-  let userId = null
+  const userId = await userIdForEmail(env, email)
+  // Svix retries on non-2xx; the same provider event must not be counted twice.
+  const providerEventId = request.headers.get('svix-id')
+    ? `${request.headers.get('svix-id')}:${event}`
+    : null
+  const row = { email, user_id: userId, kind: kindOf(evt), event, provider_event_id: providerEventId }
+
   try {
-    const res = await sbFetch(env, `email_events`, {
+    let res = await sbFetch(env, providerEventId ? 'email_events?on_conflict=provider_event_id' : 'email_events', {
       method: 'POST',
-      headers: { Prefer: 'return=minimal' },
-      body: JSON.stringify({ email, user_id: userId, kind: evt.data?.tags?.kind || evt.data?.subject || 'unknown', event }),
+      headers: { Prefer: providerEventId ? 'resolution=ignore-duplicates,return=minimal' : 'return=minimal' },
+      body: JSON.stringify(row),
     })
+    // Deploy-order tolerance: the dedupe column may not exist yet.
+    if (!res.ok && providerEventId) {
+      const { provider_event_id: _drop, ...legacyRow } = row
+      res = await sbFetch(env, 'email_events', {
+        method: 'POST',
+        headers: { Prefer: 'return=minimal' },
+        body: JSON.stringify(legacyRow),
+      })
+    }
     if (!res.ok) console.error('email_events insert failed', res.status, await res.text())
   } catch (e) {
     console.error('email webhook failed', e)

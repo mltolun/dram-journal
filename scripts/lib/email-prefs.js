@@ -14,10 +14,28 @@ export function appLink(open) {
 
 export const EMAIL_PREFS_URL = appLink('email-settings')
 
-/** @param {'weekly'|'reminders'|'activity'} kind */
+/**
+ * Tag an app link so the client can attribute the session back to the
+ * e-mail stream that produced it (AppView strips these and tracks
+ * `email_click`). Keeps appLink() itself unchanged for deep-link tests.
+ */
+export function withCampaign(url, campaign) {
+  if (!campaign) return url
+  const sep = url.includes('?') ? '&' : '?'
+  return `${url}${sep}utm_source=email&utm_campaign=${encodeURIComponent(campaign)}`
+}
+
+/**
+ * @param {'weekly'|'reminders'|'social'|'updates'|'activity'} kind
+ * `social` and `updates` inherit a legacy `activity: false` choice until the
+ * user touches the new toggles (see src/lib/emailPrefs.js).
+ */
 export function wantsEmail(user, kind) {
   const prefs = user?.user_metadata?.email_prefs
-  return !(prefs && typeof prefs === 'object' && prefs[kind] === false)
+  if (!prefs || typeof prefs !== 'object') return true
+  if (prefs[kind] === false) return false
+  if ((kind === 'social' || kind === 'updates') && prefs[kind] === undefined && prefs.activity === false) return false
+  return true
 }
 
 import { createHmac } from 'node:crypto'
@@ -58,4 +76,54 @@ export async function sentToday(sb, email) {
       .limit(1)
     return Boolean(data?.length)
   } catch { return false }
+}
+
+/**
+ * Hard suppression: an address that bounced or complained must never be
+ * mailed again. Checked by every sender before it hands anything to Resend.
+ */
+export async function isSuppressed(sb, email) {
+  try {
+    const { data } = await sb
+      .from('email_events')
+      .select('id')
+      .eq('email', String(email).toLowerCase())
+      .in('event', ['bounced', 'complained'])
+      .limit(1)
+    return Boolean(data?.length)
+  } catch { return false }
+}
+
+/** Hour of day (0–23) in the user's timezone; falls back to UTC. */
+export function localHour(timezone, date = new Date()) {
+  try {
+    const parts = new Intl.DateTimeFormat('en-US', {
+      hour: 'numeric', hourCycle: 'h23', timeZone: timezone || 'UTC',
+    }).formatToParts(date)
+    return Number(parts.find(p => p.type === 'hour')?.value ?? date.getUTCHours())
+  } catch {
+    return date.getUTCHours()
+  }
+}
+
+/** Quiet hours, default 22:00–06:00 local. Handles windows that wrap midnight. */
+export function inQuietHours(timezone, start = 22, end = 6, date = new Date()) {
+  const h = localHour(timezone, date)
+  return start <= end ? (h >= start && h < end) : (h >= start || h < end)
+}
+
+/** Morning window for digest-style sends (default 06:00–12:00 local). */
+export function isLocalMorning(timezone, start = 6, end = 12, date = new Date()) {
+  const h = localHour(timezone, date)
+  return h >= start && h < end
+}
+
+/** Day of week (0=Sun…6=Sat) in the user's timezone. */
+export function localDow(timezone, date = new Date()) {
+  try {
+    const name = new Intl.DateTimeFormat('en-US', { weekday: 'short', timeZone: timezone || 'UTC' }).format(date)
+    return ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(name)
+  } catch {
+    return date.getUTCDay()
+  }
 }

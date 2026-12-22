@@ -16,7 +16,7 @@
 
 import { createClient } from '@supabase/supabase-js'
 import { sendWeeklyEmail } from './send-recommendations-email.js'
-import { wantsEmail, recordSend } from './lib/email-prefs.js'
+import { wantsEmail, recordSend, isSuppressed, isLocalMorning } from './lib/email-prefs.js'
 import { selectRecommendations } from './lib/recommendations.js'
 
 const SUPABASE_URL = process.env.SUPABASE_URL
@@ -44,6 +44,20 @@ function isLocalMonday(timezone) {
     const wd = new Intl.DateTimeFormat('en-US', { weekday: 'short', timeZone: timezone || 'UTC' }).format(new Date())
     return wd === 'Mon'
   } catch { return new Date().getUTCDay() === 1 }
+}
+
+/**
+ * Stable 0–99 bucket per user for experiments: 5% weekly holdout (never
+ * mailed, still gets in-app picks) and a 50/50 subject A/B. Deterministic so
+ * the groups can be reconstructed later from user ids.
+ */
+function weeklyBucket(userId) {
+  let h = 2166136261
+  for (const ch of String(userId)) {
+    h ^= ch.charCodeAt(0)
+    h = Math.imul(h, 16777619) >>> 0
+  }
+  return h % 100
 }
 
 async function fetchAllUsers() {
@@ -135,7 +149,9 @@ async function main() {
       if (existingRow?.sent_week === thisWeek) { skipped++; continue }
 
       const generatedAgoMs = existingRow?.generated_at ? Date.now() - new Date(existingRow.generated_at).getTime() : Infinity
-      const localMonday = isLocalMonday(timezone)
+      // "Monday" alone is not enough: the workflow runs several times a day so
+      // the mail lands in the user's local morning window, not at 2 a.m.
+      const localMonday = isLocalMonday(timezone) && isLocalMorning(timezone)
       const eligible = localMonday || !existingRow || generatedAgoMs > 7 * 86_400_000
       if (!eligible) { skipped++; continue }
 
@@ -154,10 +170,19 @@ async function main() {
         .upsert({ user_id: userId, payload: enriched, generated_at: generatedAt }, { onConflict: 'user_id' })
       if (upsertError) throw new Error(`Supabase upsert failed: ${upsertError.message}`)
 
-      let emailSent = false
+      const bucket         = weeklyBucket(userId)
+      const weeklyHoldout  = bucket < 5                          // 5% control: no weekly mail
+      const subjectVariant = bucket % 2 === 0 ? 'named' : 'question'
+      let emailSent  = false
+      let weekSettled = false
       if (SEND_EMAILS && user.email && localMonday) {
-        if (!wantsWeekly) {
+        if (weeklyHoldout) {
+          weekSettled = true
+          console.log(`   · weekly holdout for ${userId.slice(0, 8)}… (picks saved, no mail)`)
+        } else if (!wantsWeekly) {
           console.log(`   · weekly e-mail switched off for ${userId.slice(0, 8)}… — app picks saved only`)
+        } else if (await isSuppressed(sb, user.email)) {
+          console.log(`   · suppressed address (bounced/complained) for ${userId.slice(0, 8)}…`)
         } else {
           const followerActivity = await fetchFollowerActivity(userId)
           if (followerActivity.length > 0) {
@@ -183,17 +208,17 @@ async function main() {
             for (const u of allUsers) if (authorIds.includes(u.id)) authorEmailMap[u.id] = u.email
           }
           try {
-            await sendWeeklyEmail(user.email, enriched, followerActivity, authorEmailMap, generatedAt, locale)
+            await sendWeeklyEmail(user.email, enriched, followerActivity, authorEmailMap, generatedAt, locale, subjectVariant)
             emailSent = true
-            await recordSend(sb, user.email, 'weekly', userId)
-            console.log(`     ✉ Weekly e-mail sent to ${user.email}`)
+            await recordSend(sb, user.email, `weekly_${subjectVariant}`, userId)
+            console.log(`     ✉ Weekly e-mail sent to ${user.email} (${subjectVariant})`)
           } catch (emailErr) {
             console.error(`     ⚠ E-mail failed for ${user.email}: ${emailErr.message}`)
           }
         }
       }
 
-      if (emailSent) {
+      if (emailSent || weekSettled) {
         await sb.from('recommendations').update({ sent_week: thisWeek }).eq('user_id', userId)
       }
       processed++

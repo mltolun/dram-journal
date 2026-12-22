@@ -15,7 +15,7 @@
 import { createClient } from '@supabase/supabase-js'
 import { emailIcon, emailIconImg } from './email-icons.js'
 import { escapeHtml } from './lib/html.js'
-import { APP_URL, appLink, EMAIL_PREFS_URL, wantsEmail, unsubscribeHeaders, recordSend } from './lib/email-prefs.js'
+import { APP_URL, appLink, EMAIL_PREFS_URL, wantsEmail, unsubscribeHeaders, unsubscribeUrl, recordSend, isSuppressed, inQuietHours, withCampaign } from './lib/email-prefs.js'
 
 const SUPABASE_URL         = process.env.SUPABASE_URL
 const SUPABASE_SERVICE_KEY = process.env.SUPABASE_SERVICE_KEY
@@ -46,6 +46,7 @@ const CREAM       = '#111111'
 const STRINGS = {
   en: {
     footerManage: 'Manage email preferences',
+    footerUnsub:  'Unsubscribe',
     txtBrand: 'THE DRAM JOURNAL',
     txtSignoff: 'Sláinte',
     // Follow request
@@ -99,6 +100,7 @@ const STRINGS = {
   },
   es: {
     footerManage: 'Gestionar preferencias de correo',
+    footerUnsub:  'Cancelar suscripción',
     txtBrand: 'THE DRAM JOURNAL',
     txtSignoff: 'Sláinte',
     // Follow request
@@ -155,6 +157,8 @@ const STRINGS = {
 // Active strings — set per-email based on recipient locale.
 // Notifications are processed sequentially so this is safe.
 let _s = STRINGS.en
+// One-click unsubscribe target for the e-mail being built (footer link).
+let _unsubUrl = EMAIL_PREFS_URL
 
 // ── Email builders ────────────────────────────────────────────────────────────
 
@@ -194,6 +198,7 @@ function shell(body) {
               <div style="font-family:'JetBrains Mono',monospace;font-size:9px;letter-spacing:0.06em;
                           color:#999999;text-align:center;">
                 <a href="${EMAIL_PREFS_URL}" style="color:#666666;text-decoration:underline;">${_s.footerManage}</a> ·
+                <a href="${_unsubUrl || EMAIL_PREFS_URL}" style="color:#666666;text-decoration:underline;">${_s.footerUnsub}</a> ·
                 <a href="${APP_URL}" style="color:${AMBER_LIGHT};text-decoration:none;">dramjournal.online</a>
               </div>
             </td>
@@ -226,7 +231,7 @@ function followRequestHtml(fromEmail) {
     </tr>
     <tr>
       <td align="center" style="padding:20px 32px 28px;">
-        <a href="${appLink('inbox')}"
+        <a href="${withCampaign(appLink('inbox'), 'activity')}"
            style="display:inline-block;background:${AMBER};color:${PEAT};
                   font-family:'JetBrains Mono',monospace;font-size:11px;letter-spacing:0.15em;
                   text-transform:uppercase;text-decoration:none;padding:11px 26px;
@@ -243,7 +248,7 @@ function followRequestText(fromEmail) {
 
 ${_s.followReqTxtBody(name)}
 
-${_s.followReqTxtCta}: ${appLink('inbox')}
+${_s.followReqTxtCta}: ${withCampaign(appLink('inbox'), 'activity')}
 
 ${_s.txtSignoff}`
 }
@@ -268,7 +273,7 @@ function followAcceptedHtml(fromEmail) {
     </tr>
     <tr>
       <td align="center" style="padding:20px 32px 28px;">
-        <a href="${appLink('feed')}"
+        <a href="${withCampaign(appLink('feed'), 'activity')}"
            style="display:inline-block;background:${AMBER};color:${PEAT};
                   font-family:'JetBrains Mono',monospace;font-size:11px;letter-spacing:0.15em;
                   text-transform:uppercase;text-decoration:none;padding:11px 26px;
@@ -285,7 +290,7 @@ function followAcceptedText(fromEmail) {
 
 ${_s.followAccTxtBody(name)}
 
-${_s.followAccTxtCta}: ${appLink('feed')}
+${_s.followAccTxtCta}: ${withCampaign(appLink('feed'), 'activity')}
 
 ${_s.txtSignoff}`
 }
@@ -320,7 +325,7 @@ function directMessageHtml(fromEmail, whiskyName, distillery, message) {
     </tr>
     <tr>
       <td align="center" style="padding:20px 32px 28px;">
-        <a href="${appLink('inbox')}"
+        <a href="${withCampaign(appLink('inbox'), 'activity')}"
            style="display:inline-block;background:${AMBER};color:${PEAT};
                   font-family:'JetBrains Mono',monospace;font-size:11px;letter-spacing:0.15em;
                   text-transform:uppercase;text-decoration:none;padding:11px 26px;
@@ -337,7 +342,7 @@ function directMessageText(fromEmail, whiskyName, distillery, message) {
 
 ${_s.dmTxtIntro(name)}: ${whiskyName}${distillery ? ' (' + distillery + ')' : ''}${message ? '\n\n"' + message + '"' : ''}
 
-${_s.dmTxtCta}: ${appLink('inbox')}
+${_s.dmTxtCta}: ${withCampaign(appLink('inbox'), 'activity')}
 
 ${_s.txtSignoff}`
 }
@@ -365,7 +370,7 @@ function badgeEarnedHtml(badgeIcon, badgeName, badgeDesc) {
     </tr>
     <tr>
       <td align="center" style="padding:20px 32px 28px;">
-        <a href="${appLink('stats')}"
+        <a href="${withCampaign(appLink('stats'), 'activity')}"
            style="display:inline-block;background:${AMBER};color:${PEAT};
                   font-family:'JetBrains Mono',monospace;font-size:11px;letter-spacing:0.15em;
                   text-transform:uppercase;text-decoration:none;padding:11px 26px;
@@ -384,7 +389,7 @@ ${glyph} ${badgeName}
 
 ${badgeDesc}
 
-${_s.badgeTxtCta}: ${appLink('stats')}
+${_s.badgeTxtCta}: ${withCampaign(appLink('stats'), 'activity')}
 
 ${_s.txtSignoff}`
 }
@@ -418,7 +423,7 @@ function featureRequestHtml(status, featureTitle, adminNote) {
     </tr>
     <tr>
       <td align="center" style="padding:20px 32px 28px;">
-        <a href="${appLink('inbox')}"
+        <a href="${withCampaign(appLink('inbox'), 'activity')}"
            style="display:inline-block;background:${AMBER};color:${PEAT};
                   font-family:'JetBrains Mono',monospace;font-size:11px;letter-spacing:0.15em;
                   text-transform:uppercase;text-decoration:none;padding:11px 26px;
@@ -437,7 +442,7 @@ ${_s.frTxtFeature}: ${featureTitle}
 
 ${s.body}${adminNote ? `\n\n${_s.frTxtFromTeam}: ${adminNote}` : ''}
 
-${_s.frTxtCta}: ${appLink('inbox')}
+${_s.frTxtCta}: ${withCampaign(appLink('inbox'), 'activity')}
 
 ${_s.txtSignoff}`
 }
@@ -468,7 +473,7 @@ async function main() {
   // ── Build email → locale map from Supabase auth users ────────────────────
 
   const localeByEmail = {}
-  const optedOut = new Set()   // addresses that switched "Activity" e-mails off
+  const userByEmail   = {}
   let page = 1
   while (true) {
     const { data: { users }, error } = await sb.auth.admin.listUsers({ page, perPage: 1000 })
@@ -476,7 +481,7 @@ async function main() {
     for (const u of users) {
       if (!u.email) continue
       localeByEmail[u.email] = u.user_metadata?.locale || 'en'
-      if (!wantsEmail(u, 'activity')) optedOut.add(u.email)
+      userByEmail[u.email]   = u
     }
     if (users.length < 1000) break
     page++
@@ -497,15 +502,37 @@ async function main() {
 
   console.log(`   Found ${notifications.length} pending notification(s)`)
 
-  const processed = []
-  const failed    = []
+  const processed   = []
+  const failed      = []
+  // At most one activity e-mail per address per run; the rest stay queued.
+  const sentThisRun = new Set()
 
   for (const n of notifications) {
+    const recipient = userByEmail[n.to_email]
+    const timezone  = recipient?.user_metadata?.timezone || 'UTC'
+    const kind      = n.type.startsWith('feature_request_') ? 'updates' : 'social'
     _s = STRINGS[localeByEmail[n.to_email] || 'en'] ?? STRINGS.en
+    _unsubUrl = unsubscribeUrl(n.to_email, kind)
+    let delivered = true
     try {
-      if (optedOut.has(n.to_email)) {
-        // Still visible in the app (inbox / badges); just no e-mail.
-        console.log(`   – ${n.type} skipped (activity e-mails off)`)
+      // Badges already celebrated in-app; a mail hours later reads as old news.
+      if (n.type === 'badge_earned') {
+        delivered = false
+        console.log(`   – badge_earned skipped (in-app celebration only)`)
+      } else if (!wantsEmail(recipient, kind)) {
+        delivered = false
+        // Still visible in the app (inbox); just no e-mail.
+        console.log(`   – ${n.type} skipped (${kind} e-mails off)`)
+      } else if (await isSuppressed(sb, n.to_email)) {
+        delivered = false
+        console.log(`   – ${n.type} skipped (address bounced/complained)`)
+      } else if (inQuietHours(timezone)) {
+        // Keep it queued: the next cron run lands outside quiet hours.
+        console.log(`   – ${n.type} deferred (quiet hours in ${timezone})`)
+        continue
+      } else if (sentThisRun.has(n.to_email)) {
+        console.log(`   – ${n.type} deferred (already mailed once this run)`)
+        continue
       } else if (n.type === 'follow_request') {
         await sendEmail(
           n.to_email,
@@ -531,16 +558,6 @@ async function main() {
           directMessageText(n.from_email, meta.whisky_name || 'a whisky', meta.distillery || '', meta.message || ''),
         )
         console.log(`   ✉ direct_message → ${n.to_email} (${meta.whisky_name})`)
-      } else if (n.type === 'badge_earned') {
-        const meta = n.meta ? JSON.parse(n.meta) : {}
-        const badgeGlyph = emailIcon(meta.badge_icon, '🏆')
-        await sendEmail(
-          n.to_email,
-          _s.badgeSubject(badgeGlyph, meta.badge_name || 'Achievement'),
-          badgeEarnedHtml(meta.badge_icon || 'trophy', meta.badge_name || 'Achievement', meta.badge_desc || ''),
-          badgeEarnedText(meta.badge_icon || 'trophy', meta.badge_name || 'Achievement', meta.badge_desc || ''),
-        )
-        console.log(`   ✉ badge_earned → ${n.to_email} (${meta.badge_name})`)
       } else if (n.type.startsWith('feature_request_')) {
         const status = n.type.replace('feature_request_', '')
         const meta   = n.meta ? JSON.parse(n.meta) : {}
@@ -552,12 +569,13 @@ async function main() {
         )
         console.log(`   ✉ ${n.type} → ${n.to_email} (${meta.feature_title})`)
       } else {
+        delivered = false
         console.warn(`   ⚠ Unknown notification type: ${n.type} — skipping`)
       }
 
-      const KNOWN = ['follow_request', 'follow_accepted', 'direct_message', 'badge_earned']
-      if (!optedOut.has(n.to_email) && (KNOWN.includes(n.type) || n.type.startsWith('feature_request_'))) {
-        await recordSend(sb, n.to_email, n.type === 'badge_earned' ? 'reminders' : 'activity')
+      if (delivered) {
+        await recordSend(sb, n.to_email, kind)
+        sentThisRun.add(n.to_email)
       }
       processed.push(n.id)
 
@@ -600,10 +618,20 @@ async function main() {
         await sb.from('direct_messages').update({ whisky_payload: { ...p, email_sent: 'blocked' } }).eq('id', msg.id)
         continue
       }
+      const recipient = userByEmail[msg.recipient_email]
+      const timezone  = recipient?.user_metadata?.timezone || 'UTC'
+      _unsubUrl = unsubscribeUrl(msg.recipient_email, 'updates')
       try {
-        if (optedOut.has(msg.recipient_email)) {
+        if (!wantsEmail(recipient, 'updates')) {
           await sb.from('direct_messages').update({ whisky_payload: { ...p, email_sent: 'opted_out' } }).eq('id', msg.id)
           continue
+        }
+        if (await isSuppressed(sb, msg.recipient_email)) {
+          await sb.from('direct_messages').update({ whisky_payload: { ...p, email_sent: 'suppressed' } }).eq('id', msg.id)
+          continue
+        }
+        if (inQuietHours(timezone) || sentThisRun.has(msg.recipient_email)) {
+          continue // keep for the next run
         }
         await sendEmail(
           msg.recipient_email,
@@ -611,7 +639,8 @@ async function main() {
           featureRequestHtml(p.status, p.feature_title || 'Your request', p.admin_note || ''),
           featureRequestText(p.status, p.feature_title || 'Your request', p.admin_note || ''),
         )
-        await recordSend(sb, msg.recipient_email, 'activity')
+        await recordSend(sb, msg.recipient_email, 'updates')
+        sentThisRun.add(msg.recipient_email)
         // Mark as sent by patching email_sent into the payload
         await sb
           .from('direct_messages')

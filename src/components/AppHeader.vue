@@ -119,7 +119,7 @@
 </template>
 
 <script setup>
-import { computed, ref, onMounted, onBeforeUnmount, nextTick, defineAsyncComponent } from 'vue'
+import { computed, ref, watch, onMounted, onBeforeUnmount, nextTick, defineAsyncComponent } from 'vue'
 import { useAuth, currentUser } from '../composables/useAuth.js'
 import { whiskies, syncStatus, useWhiskies } from '../composables/useWhiskies.js'
 import { useTheme } from '../composables/useTheme.js'
@@ -133,6 +133,7 @@ import { sb } from '../lib/supabase.js'
 import { useSubscriptions } from '../composables/useSubscriptions.js'
 import { useMessages } from '../composables/useMessages.js'
 import { unreadCount } from '../composables/useMessages.js'
+import { useNotifications, unreadNotifCount } from '../composables/useNotifications.js'
 import { pendingRequests } from '../composables/useSubscriptions.js'
 const InboxPanel        = defineAsyncComponent(() => import('./InboxPanel.vue'))
 const AdminFeaturePanel = defineAsyncComponent(() => import('./AdminFeaturePanel.vue'))
@@ -160,6 +161,7 @@ const { toast } = useToast()
 const { locale, t, toggleLocale } = useI18n()
 const { loadSubscriptions } = useSubscriptions()
 const { loadInbox } = useMessages()
+const { loadNotifications } = useNotifications()
 
 const menuOpen   = ref(false)
 const avatarWrap = ref(null)
@@ -176,12 +178,18 @@ const openRequestCount = computed(() =>
 )
 
 const totalInboxCount = computed(() =>
-  unreadCount.value + pendingRequests.value.length
+  unreadCount.value + pendingRequests.value.length + unreadNotifCount.value
 )
+
+// Unread cue in the tab title, for people who keep the app in a background tab.
+const BASE_TITLE = 'The Dram Journal – Whisky Tasting Journal & Collection Tracker'
+watch(totalInboxCount, (n) => {
+  document.title = n ? `(${n}) ${BASE_TITLE}` : BASE_TITLE
+}, { immediate: true })
 
 let pollInterval = null
 const onVisibilityChange = () => {
-  if (document.visibilityState === 'visible') loadInbox()
+  if (document.visibilityState === 'visible') { loadInbox(); loadNotifications() }
 }
 
 const importInput = ref(null)
@@ -212,8 +220,9 @@ onMounted(() => {
   document.addEventListener('visibilitychange', onVisibilityChange)
   loadSubscriptions()
   loadInbox()
+  loadNotifications()
   loadAdminStatus().catch(() => {})
-  pollInterval = setInterval(loadInbox, 2 * 60 * 1000)
+  pollInterval = setInterval(() => { loadInbox(); loadNotifications() }, 2 * 60 * 1000)
 })
 onBeforeUnmount(() => {
   document.removeEventListener('click', onClickOutside, true)

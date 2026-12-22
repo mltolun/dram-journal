@@ -7,7 +7,7 @@ import { resolve } from 'node:path'
 import { weekStreak, isoWeek } from '../lib/streak.js'
 import { setPendingImport, takePendingImport } from '../lib/pendingImport.js'
 import { readEmailPrefs } from '../lib/emailPrefs.js'
-import { appLink, wantsEmail, EMAIL_PREFS_URL } from '../../scripts/lib/email-prefs.js'
+import { appLink, wantsEmail, EMAIL_PREFS_URL, withCampaign, localHour, inQuietHours, isLocalMorning, localDow } from '../../scripts/lib/email-prefs.js'
 import en from '../locales/en.js'
 import es from '../locales/es.js'
 
@@ -74,16 +74,24 @@ describe('pending share import', () => {
 
 describe('e-mail preferences', () => {
   it('default to on, in the app and in the scripts', () => {
-    expect(readEmailPrefs(null)).toEqual({ weekly: true, reminders: true, activity: true })
+    expect(readEmailPrefs(null)).toEqual({ weekly: true, reminders: true, social: true, updates: true })
     expect(wantsEmail({ user_metadata: {} }, 'weekly')).toBe(true)
-    expect(wantsEmail(undefined, 'activity')).toBe(true)
+    expect(wantsEmail(undefined, 'social')).toBe(true)
   })
 
   it('respect an explicit opt-out', () => {
     const user = { user_metadata: { email_prefs: { weekly: false, activity: true } } }
-    expect(readEmailPrefs(user)).toEqual({ weekly: false, reminders: true, activity: true })
+    expect(readEmailPrefs(user)).toEqual({ weekly: false, reminders: true, social: true, updates: true })
     expect(wantsEmail(user, 'weekly')).toBe(false)
     expect(wantsEmail(user, 'reminders')).toBe(true)
+  })
+
+  it('a legacy activity opt-out still silences social and updates', () => {
+    const user = { user_metadata: { email_prefs: { activity: false } } }
+    expect(readEmailPrefs(user)).toMatchObject({ social: false, updates: false })
+    expect(wantsEmail(user, 'social')).toBe(false)
+    expect(wantsEmail(user, 'updates')).toBe(false)
+    expect(wantsEmail(user, 'weekly')).toBe(true)
   })
 
   it('every e-mail script links to the preferences panel and honours opt-outs', () => {
@@ -94,6 +102,32 @@ describe('e-mail preferences', () => {
     for (const f of ['scripts/process-notifications.js', 'scripts/process-reengagement.js', 'scripts/generate-recommendations.js']) {
       expect(read(f), f).toContain('wantsEmail(')
     }
+  })
+})
+
+describe('e-mail send-time helpers', () => {
+  const noonUtc = new Date('2026-12-21T12:00:00Z') // Monday
+
+  it('tags links for attribution without changing appLink', () => {
+    expect(withCampaign(appLink('inbox'), 'weekly'))
+      .toBe('https://dramjournal.online/app?open=inbox&utm_source=email&utm_campaign=weekly')
+    expect(withCampaign('https://x.test/path', 'a b'))
+      .toBe('https://x.test/path?utm_source=email&utm_campaign=a%20b')
+    expect(withCampaign(appLink('inbox'), '')).toBe(appLink('inbox'))
+  })
+
+  it('computes local hour, quiet hours and the morning window', () => {
+    expect(localHour('UTC', noonUtc)).toBe(12)
+    expect(localHour('America/New_York', noonUtc)).toBe(7)
+    expect(inQuietHours('America/New_York', 22, 6, noonUtc)).toBe(false)              // 07:00
+    expect(inQuietHours('America/New_York', 22, 6, new Date('2026-12-21T04:00:00Z'))).toBe(true) // 23:00
+    expect(isLocalMorning('America/New_York', 6, 12, noonUtc)).toBe(true)             // 07:00
+    expect(isLocalMorning('Asia/Tokyo', 6, 12, noonUtc)).toBe(false)                  // 21:00
+  })
+
+  it('knows the local day of week', () => {
+    expect(localDow('UTC', noonUtc)).toBe(1)
+    expect(localDow('Pacific/Kiritimati', noonUtc)).toBe(2) // UTC+14 → Tuesday 02:00
   })
 })
 

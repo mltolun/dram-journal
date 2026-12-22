@@ -61,12 +61,12 @@ describe('useBadgeToast', () => {
     expect(badgeToastVisible.value).toBe(true)
   })
 
-  it('hides badge toast after 4000ms', async () => {
+  it('hides badge toast after 8000ms', async () => {
     const { useBadgeToast } = await import('../composables/useBadgeToast.js')
     const { badgeToast, badgeToastVisible } = useBadgeToast()
     badgeToast('Trophy', 'Test', 'Test desc')
     expect(badgeToastVisible.value).toBe(true)
-    vi.advanceTimersByTime(4000)
+    vi.advanceTimersByTime(8000)
     expect(badgeToastVisible.value).toBe(false)
   })
 
@@ -79,15 +79,15 @@ describe('useBadgeToast', () => {
     // First celebration still showing
     expect(badgeToastData.value).toEqual({ icon: 'GlassWater', name: 'First Dram', desc: 'Log your first whisky' })
     expect(badgeToastVisible.value).toBe(true)
-    // First hides at 4000ms…
-    vi.advanceTimersByTime(3000)
+    // First hides at 8000ms…
+    vi.advanceTimersByTime(7000)
     expect(badgeToastVisible.value).toBe(false)
     // …then the queued celebration appears after a short gap
     vi.advanceTimersByTime(350)
     expect(badgeToastData.value).toEqual({ icon: 'Trophy', name: 'Century Club', desc: '100 whiskies' })
     expect(badgeToastVisible.value).toBe(true)
-    // …and hides 4000ms later
-    vi.advanceTimersByTime(4000)
+    // …and hides 8000ms later
+    vi.advanceTimersByTime(8000)
     expect(badgeToastVisible.value).toBe(false)
   })
 })
