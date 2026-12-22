@@ -157,7 +157,7 @@ export function useWhiskies() {
       }
     }
     // eslint-disable-next-line no-unused-vars
-    const { catalogue, abv, ...cleanFields } = fields
+    const { catalogue, ...cleanFields } = fields
     const { data, error } = await sb.from('whiskies')
       .insert({ ...cleanFields, user_id: currentUser.value.id })
       .select(WHISKY_SELECT)
@@ -225,7 +225,7 @@ export function useWhiskies() {
     setSync('saving')
     const before = whiskies.value.find(w => w.id === id)
     // eslint-disable-next-line no-unused-vars
-    const { catalogue, abv, ...cleanFields } = fields
+    const { catalogue, ...cleanFields } = fields
     const { data, error } = await sb.from('whiskies').update(cleanFields).eq('id', id).select(WHISKY_SELECT).single()
     if (error) { setSync('error'); throw error }
     const merged = mergeWithCatalogue(data)

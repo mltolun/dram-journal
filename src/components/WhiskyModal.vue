@@ -918,15 +918,9 @@ async function save() {
 
     // eslint-disable-next-line no-unused-vars
     const { catalogue, ...formData } = form
-    // Manual entries have no abv column (it lives on the catalogue), so
-    // fold ABV into the age string ("12 · 46%") instead of dropping it.
-    let ageVal = String(formData.age || '').trim()
-    if (!cataloguePicked.value && form.abv && !ageVal.includes(String(form.abv).replace('%', '').trim())) {
-      ageVal = ageVal ? `${ageVal} · ${form.abv}` : String(form.abv)
-    }
     const fields = {
       ...formData,
-      age: ageVal,
+      age:          String(formData.age || '').trim(),
       photo_url:    photo_url || null,
       catalogue_id: cataloguePicked.value?.id || null,
       list:         props.editing?.list || props.list,
