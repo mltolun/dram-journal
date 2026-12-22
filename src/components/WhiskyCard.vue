@@ -316,7 +316,7 @@ const dramCount   = computed(() => {
 .wcard-name-btn:hover { color: var(--amber-light); }
 .wcard-name-btn:focus-visible { outline: 2px solid var(--amber-light); outline-offset: 2px; }
 /* Compare toggle: the top-right circle is the only select control on the card.
-   Hit area is 36–40px though the visible ring is 22px, so it stays tappable. */
+   Hit area is 36–40px though the visible ring is 18px, so it stays tappable. */
 .sel-toggle {
   position: absolute; top: 6px; right: 6px; z-index: 2;
   width: 36px; height: 36px; padding: 0; flex-shrink: 0;
@@ -326,14 +326,14 @@ const dramCount   = computed(() => {
 .sel-toggle--row { position: static; width: 34px; height: 34px; }
 .sel-toggle:focus-visible { outline: 2px solid var(--amber-light); outline-offset: 2px; }
 .sel-ring {
-  width: 22px; height: 22px; border-radius: 50%;
-  border: 1.5px solid rgba(200,130,42,0.3);
-  background: rgba(18,14,8,0.38); backdrop-filter: blur(2px);
+  width: 18px; height: 18px; border-radius: 50%;
+  border: 1.5px solid rgba(200,130,42,0.45);
+  background: transparent;
   display: flex; align-items: center; justify-content: center;
-  transition: background 0.15s, border-color 0.15s;
+  transition: border-color 0.15s;
 }
-.sel-toggle:hover .sel-ring { border-color: var(--amber); background: rgba(200,130,42,0.18); }
-.sel-ring .sel-check { font-size:12px; font-weight: 800; color: #fff; line-height: 1; }
+.sel-toggle:hover .sel-ring { border-color: var(--amber); }
+.sel-ring .sel-check { font-size:10px; font-weight: 800; color: #fff; line-height: 1; }
 
 /* Gallery actions: tall, calm, one labelled primary */
 .wcard-actions .wcard-btn { min-height: 40px; border-radius: 10px; padding: 7px 0; }
