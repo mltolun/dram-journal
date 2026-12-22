@@ -2,7 +2,7 @@ import { ref } from 'vue'
 import { sb } from '../lib/supabase.js'
 import { myFollowing, useSubscriptions } from './useSubscriptions.js'
 import { currentUser } from './useAuth.js'
-import { FEED_ACTIVITY_TYPES, buildSocialItems } from '../lib/feedMerge.js'
+import { FEED_ACTIVITY_TYPES, buildSocialItems, feedCutoffIso } from '../lib/feedMerge.js'
 import { displayNameFromEmail } from '../lib/tasteMatches.js'
 
 export const feedItems    = ref([])
@@ -41,16 +41,21 @@ export function useFeed() {
        displayNames.value = nameMap
 
        // ── Activity: tastings (dram_logs) + ratings / wishlist adds (activity_feed)
+       // Only the last month is fetched so old logs don't crowd out recent ones
+       // (and so the feed never surfaces stale/backfilled activity).
+       const cutoffIso = feedCutoffIso()
        const [dramRes, activityRes] = await Promise.all([
          sb.from('dram_logs')
            .select('id, user_id, whisky_id, whisky_name, whisky_distillery, rating, notes, tasted_at, created_at')
            .in('user_id', followingIds)
+           .gte('tasted_at', cutoffIso)
            .order('tasted_at', { ascending: false })
            .limit(200),
          sb.from('activity_feed')
            .select('id, user_id, whisky_id, type, whisky_name, whisky_distillery, rating, notes, created_at')
            .in('user_id', followingIds)
            .in('type', FEED_ACTIVITY_TYPES)
+           .gte('created_at', cutoffIso)
            .order('created_at', { ascending: false })
            .limit(200),
        ])

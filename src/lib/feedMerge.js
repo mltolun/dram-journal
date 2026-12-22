@@ -9,6 +9,14 @@ export const FEED_ACTIVITY_TYPES = ['rating', 'wishlist_add']
 
 export const FEED_LIMIT = 50
 
+// Friend activity older than this is left out of the feed.
+export const FEED_MAX_AGE_DAYS = 30
+const DAY_MS = 86_400_000
+
+export function feedCutoffIso(now = Date.now()) {
+  return new Date(new Date(now).getTime() - FEED_MAX_AGE_DAYS * DAY_MS).toISOString()
+}
+
 export function dramLogToFeedItem(log) {
   return {
     ...log,
@@ -34,13 +42,17 @@ export function activityToFeedItem(row) {
   }
 }
 
-export function buildSocialItems({ dramLogs = [], activity = [], limit = FEED_LIMIT } = {}) {
+export function buildSocialItems({ dramLogs = [], activity = [], limit = FEED_LIMIT, now = Date.now() } = {}) {
+  const cutoff = new Date(now).getTime() - FEED_MAX_AGE_DAYS * DAY_MS
   const items = [
     ...dramLogs.map(dramLogToFeedItem),
     ...activity
       .filter(row => FEED_ACTIVITY_TYPES.includes(row.type))
       .map(activityToFeedItem),
-  ]
+  ].filter(item => {
+    const ts = new Date(item.created_at).getTime()
+    return Number.isFinite(ts) && ts >= cutoff
+  })
   items.sort((a, b) => new Date(b.created_at) - new Date(a.created_at))
   return items.slice(0, limit)
 }
