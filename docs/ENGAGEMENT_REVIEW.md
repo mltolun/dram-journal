@@ -365,10 +365,12 @@ in EN + ES, across the weekly digest, re-engagement/onboarding and
 notification streams. Scripts run from `main` in Actions, so this takes
 effect on the next scheduled sends after push.
 
-Pending your environment (code degrades gracefully until then):
-- Apply migrations `20261218_flavor_history_and_engagement.sql` and
-  `20261218_public_profile_rpc.sql` in Supabase.
-- Cloudflare Pages env: `RESEND_WEBHOOK_SECRET`, `UNSUBSCRIBE_SECRET`
-  (share the same UNSUBSCRIBE_SECRET with GitHub Actions secrets);
-  configure the Resend webhook to `https://dramjournal.online/email/webhook`.
+Pending your environment:
+- ~~Apply migrations~~ Done 2026-12-22: `20261218_flavor_history_and_engagement.sql`
+  and `20261218_public_profile_rpc.sql` are live.
+- Resend webhook + one-click unsubscribe need a server runtime, which GitHub
+  Pages cannot host. Deploy them as Supabase Edge Functions (or similar), set
+  `UNSUBSCRIBE_ENDPOINT` for the sending scripts, and configure the Resend
+  webhook there. Until then, footers fall back to the in-app preferences page
+  and open/click data is not collected.
 - Run `scripts/eval-flavor-profiles.js` once to get the first MAE numbers.

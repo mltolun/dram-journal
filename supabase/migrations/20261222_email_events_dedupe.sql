@@ -3,7 +3,7 @@
 --  * Suppression checks ("has this address bounced or complained?") read
 --    email_events by address, already covered by email_events_email_created_idx.
 --
--- Written by functions/email/webhook.js as `<svix-id>:<event>`; NULL for
+-- Written by the Resend webhook handler as `<svix-id>:<event>`; NULL for
 -- older rows and for payloads without a Svix id.
 
 alter table public.email_events

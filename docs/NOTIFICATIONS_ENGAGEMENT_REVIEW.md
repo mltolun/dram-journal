@@ -13,8 +13,7 @@ Method: read the surfaces and their plumbing end to end
 `src/lib/emailPrefs.js`, `src/lib/analytics.js`,
 `scripts/process-notifications.js`, `process-reengagement.js`,
 `send-reengagement-email.js`, `generate-recommendations.js`,
-`send-recommendations-email.js`, `scripts/lib/email-prefs.js`,
-`functions/email/webhook.js`, `functions/email/unsubscribe.js`, and the
+`send-recommendations-email.js`, `scripts/lib/email-prefs.js`, and the
 GitHub Actions schedules).
 
 Companion: `docs/ENGAGEMENT_REVIEW.md` covers recommendations, flavour
@@ -219,10 +218,11 @@ Three streams, all Resend, all from GitHub Actions:
   users (48 h delay, stages 0–2), preferred day-of-week, 7-day per-stream cap,
   sunset after 3, atomic claim RPC, one non-urgent mail/day budget.
 
-All streams send `List-Unsubscribe` + `List-Unsubscribe-Post` (RFC 8058) with
-a signed no-login endpoint, and a Resend webhook records
-delivered/opened/clicked/bounced/complained into `email_events`. This is
-genuinely good.
+All streams link to the preferences page in the footer; when
+`UNSUBSCRIBE_ENDPOINT` is configured they also send `List-Unsubscribe` +
+`List-Unsubscribe-Post` (RFC 8058) with a signed no-login token. A Resend
+webhook (needs a server runtime) records delivered/opened/clicked/bounced/
+complained into `email_events`. This is genuinely good.
 
 ### What's wrong
 
@@ -483,8 +483,8 @@ Implemented in code (387 tests green, production build passing):
   weekly holdout are assigned by a stable user-id hash and tagged in
   `email_events`.
 - **Suppression & deliverability:** every sender skips addresses that have
-  bounced or complained; footers carry a signed one-click unsubscribe that
-  needs no login (the prefs page link remains).
+  bounced or complained; footer links go to the preferences page and become
+  signed one-click unsubscribe links when `UNSUBSCRIBE_ENDPOINT` is set.
 - **Send policy:** quiet hours (22:00–06:00 local) in the activity,
   re-engagement and weekly streams; weekly mail is gated to local Monday
   **06:00–12:00** and the workflow now runs every 6 h so every timezone hits
@@ -502,11 +502,14 @@ Implemented in code (387 tests green, production build passing):
 
 Requires your environment:
 
-- Apply `supabase/migrations/20261222_notifications.sql` and
-  `20261222_email_events_dedupe.sql`.
-- Keep `RESEND_WEBHOOK_SECRET` and `UNSUBSCRIBE_SECRET` set in Pages and
-  Actions; point the Resend webhook at `/email/webhook`.
-- Verify SPF/DKIM/DMARC for `dramjournal.online` before volume grows.
+- Migrations `20261222_notifications.sql` and
+  `20261222_email_events_dedupe.sql` are applied (2026-12-22) — no action.
+- Hosting for the Resend webhook and one-click unsubscribe: GitHub Pages has
+  no server runtime. Deploy them as Supabase Edge Functions (or similar),
+  set `UNSUBSCRIBE_ENDPOINT` for the senders and `RESEND_WEBHOOK_SECRET` for
+  the webhook, then point Resend at it.
+- SPF/DKIM/DMARC for `dramjournal.online` are already published (DMARC is
+  `p=none`); adding a `rua=` reporting address is the next step.
 
 Not yet done (larger product bets, unchanged by this pass):
 
@@ -529,16 +532,15 @@ Not yet done (larger product bets, unchanged by this pass):
 | Inbox/unread/sent | `src/composables/useMessages.js`, `src/components/InboxPanel.vue` |
 | Persistent in-app notifications | `src/composables/useNotifications.js`, `supabase/migrations/20261222_notifications.sql` |
 | E-mail suppression, send windows, attribution | `scripts/lib/email-prefs.js` |
-| E-mail event dedupe | `functions/email/webhook.js`, `supabase/migrations/20261222_email_events_dedupe.sql` |
-| Inbox polling + header counts | `src/components/AppHeader.vue` (`setInterval(loadInbox, 2 min)`) |
+| E-mail event dedupe | `supabase/migrations/20261222_email_events_dedupe.sql` (webhook needs hosting) |
+| Inbox polling + header counts | `src/components/AppHeader.vue` (inbox + notifications every 2 min) |
 | Follow requests / activity writes | `src/composables/useSubscriptions.js` |
-| Badge unlock → toast + mail queue | `src/composables/useBadges.js` (`checkBadges`) |
+| Badge unlock → toast + notification | `src/composables/useBadges.js` (`checkBadges`) |
 | Streak/next badge strip | `src/components/ProgressStrip.vue`, `src/lib/streak.js` |
 | E-mail preferences UI | `src/components/EmailPrefsPanel.vue`, `src/lib/emailPrefs.js` |
 | Activity mail sender | `scripts/process-notifications.js` |
 | Re-engagement/onboarding sender | `scripts/process-reengagement.js`, `scripts/send-reengagement-email.js` |
 | Weekly digest sender | `scripts/generate-recommendations.js`, `scripts/send-recommendations-email.js` |
-| Unsubscribe + headers | `scripts/lib/email-prefs.js`, `functions/email/unsubscribe.js` |
-| Resend event ingestion | `functions/email/webhook.js` |
+| Unsubscribe + headers | `scripts/lib/email-prefs.js` (`UNSUBSCRIBE_ENDPOINT` when hosted) |
 | App analytics | `src/lib/analytics.js` |
 | Schedules | `.github/workflows/{notifications,reengagement,recommendations}.yml` |

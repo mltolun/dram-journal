@@ -40,15 +40,23 @@ export function wantsEmail(user, kind) {
 
 import { createHmac } from 'node:crypto'
 
-/** RFC 8058 one-click unsubscribe URL (handled by functions/email/unsubscribe.js). */
+// GitHub Pages cannot host the public endpoint one-click unsubscribe needs.
+// When UNSUBSCRIBE_ENDPOINT is set (e.g. a Supabase Edge Function URL),
+// footers and List-Unsubscribe headers use it; otherwise they fall back to
+// the signed-in preferences page and no one-click header is sent.
+export const UNSUBSCRIBE_ENDPOINT = process.env.UNSUBSCRIBE_ENDPOINT || ''
+
+/** Signed unsubscribe URL (kind.email.sig16), or the preferences page. */
 export function unsubscribeUrl(email, kind) {
+  if (!UNSUBSCRIBE_ENDPOINT) return EMAIL_PREFS_URL
   const secret = process.env.UNSUBSCRIBE_SECRET || process.env.SUPABASE_SERVICE_KEY || ''
   if (!secret || !email) return EMAIL_PREFS_URL
   const sig = createHmac('sha256', secret).update(`${kind}:${String(email).toLowerCase()}`).digest('hex').slice(0, 16)
-  return `${APP_URL}/email/unsubscribe?t=${encodeURIComponent(`${kind}.${email}.${sig}`)}`
+  return `${UNSUBSCRIBE_ENDPOINT}?t=${encodeURIComponent(`${kind}.${email}.${sig}`)}`
 }
 
 export function unsubscribeHeaders(email, kind) {
+  if (!UNSUBSCRIBE_ENDPOINT) return {}
   return {
     'List-Unsubscribe': `<${unsubscribeUrl(email, kind)}>`,
     'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',

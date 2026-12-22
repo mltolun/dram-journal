@@ -18,14 +18,17 @@ WHERE w.list = 'journal'
   AND NOT EXISTS (SELECT 1 FROM public.dram_logs d WHERE d.whisky_id = w.id);
 ```
 
-## 2. Finish the Cloudflare Pages move (`CLOUDFLARE_MIGRATION.md`)
+## 2. Known limits of GitHub Pages hosting
 
-Still on GitHub Pages, which means:
+The site is served by GitHub Pages, which has no server runtime and no SPA
+fallback:
 
 * `/app`, `/share/<id>`, `/wishlist/<id>` and `/reset` answer with HTTP 404
-  (the page still renders). Link-preview bots usually show nothing for a 404,
-  and the per-share previews in `functions/` do not run.
+  (the page still renders via the generated `404.html`). Link-preview bots
+  usually show nothing for a 404; only the default card exists.
 * Fingerprinted assets are served with `max-age=600` instead of a year.
+* No `functions/`-style endpoints: the Resend webhook and one-click
+  unsubscribe need a separate server runtime (e.g. Supabase Edge Functions).
 
 ## 3. Check the confirmation-link redirect (Supabase dashboard)
 
@@ -39,14 +42,17 @@ before and are then redirected into the app.
 
 * App: avatar menu → **Email preferences** (or `/app?open=email-settings`,
   which every e-mail footer links to). Stored in the auth user's
-  `user_metadata.email_prefs = { weekly, reminders, activity }`; a missing key
-  means "on". No schema change.
+  `user_metadata.email_prefs = { weekly, reminders, social, updates }`; a
+  missing key means "on". The old `activity` key is still honored: `social`
+  and `updates` inherit it until the user touches the new toggles.
 * Scripts: `scripts/lib/email-prefs.js` (`wantsEmail`, `appLink`).
   `weekly` → Monday update, `reminders` → re-engagement and onboarding,
-  `activity` → follow requests, shared drams, badges, feature-request replies.
-* This is a signed-in preference page, not a one-click unsubscribe. A true
-  one-click link (and a `List-Unsubscribe` header) needs a small public
-  endpoint, e.g. a Supabase edge function that verifies a signed token.
+  `social` → follow requests, accepted follows, shared drams,
+  `updates` → feature-request replies.
+* This is a signed-in preference page, not a one-click unsubscribe. GitHub
+  Pages cannot host the public endpoint a true one-click link (and a
+  `List-Unsubscribe` header) needs; deploy one as a Supabase Edge Function
+  and set `UNSUBSCRIBE_ENDPOINT` when you do.
 
 ## E-mail deep links
 
@@ -59,7 +65,7 @@ before and are then redirected into the app.
 
 | Item | Why |
 |---|---|
-| "See a real entry" link on the landing page | Needs a real share id of yours; add it to the hero once step 2 is done so the link previews properly. |
+| "See a real entry" link on the landing page | Needs a real share id of yours; add it to the hero once per-share previews are hosted. |
 | Shortening the landing page / one theme through sign-up | Design decisions; left as they are. |
 | "Finish" tasting field | Needs a new column; the landing copy no longer promises it. |
 | Unread marker on the Feed tab | Needs last-seen tracking. |

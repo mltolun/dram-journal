@@ -3,10 +3,9 @@ import vue from '@vitejs/plugin-vue'
 import { copyFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
-// Content-Security-Policy injected into the built index.html so it applies even
-// on hosts that can't send headers (GitHub Pages). On Cloudflare Pages the same
-// policy (plus frame-ancestors, which <meta> can't express) is sent from
-// public/_headers. Keep both in sync.
+// Content-Security-Policy injected into the built index.html: GitHub Pages
+// cannot send response headers, so the policy has to travel in a meta tag.
+// (frame-ancestors is the one directive a meta tag cannot express.)
 function cspPlugin(env) {
   const supabase = env.VITE_SUPABASE_URL ? new URL(env.VITE_SUPABASE_URL) : null
   const connect = ["'self'"]
@@ -38,8 +37,8 @@ function cspPlugin(env) {
 }
 
 // GitHub Pages has no SPA fallback: unknown paths (e.g. a refresh on /app) get
-// 404.html, so make it a copy of index.html. Cloudflare Pages uses
-// public/_redirects instead, so this is opt-in (GITHUB_PAGES=true in CI).
+// 404.html, so make it a copy of index.html. Opt-in via GITHUB_PAGES=true so a
+// local build doesn't produce a fake 404 page.
 function spaFallbackPlugin() {
   return {
     name: 'dj-spa-404',

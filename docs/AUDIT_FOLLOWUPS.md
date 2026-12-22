@@ -1,7 +1,7 @@
 # Audit follow-ups: what changed and what you still need to do
 
 Everything that can be fixed in the repo is fixed (see the PR/diff). The items
-below need access to Supabase, DNS, GitHub or Cloudflare, so they are manual.
+below need access to Supabase, DNS, GitHub or a mailbox provider, so they are manual.
 **Order matters — do them in this order.**
 
 ## 1. Apply the database migration FIRST
@@ -55,24 +55,23 @@ protection* (Pro plan) and review **Rate Limits**.
 * `VITE_ADMIN_EMAILS` is no longer used anywhere; delete it.
 
 ## 5. Deploy the frontend
-Either keep GitHub Pages (CSP is injected as a `<meta>` tag; `404.html` fallback is
-generated) **or** finish the Cloudflare Pages move (`CLOUDFLARE_MIGRATION.md`), which
-additionally gives you real headers (`public/_headers`: HSTS, frame-ancestors,
-X-Content-Type-Options, Referrer/Permissions-Policy, immutable asset caching, Brotli)
-and per-share link previews (`functions/share/[id].js`, `functions/wishlist/[id].js`).
-On Cloudflare also set `VITE_SUPABASE_URL` and `VITE_SUPABASE_KEY` as variables so
-the Functions can read them at runtime.
+GitHub Pages via `.github/workflows/deploy.yml`. The CSP is injected as a `<meta>`
+tag (GitHub Pages cannot send headers) and `GITHUB_PAGES=true` makes the build copy
+`index.html` to `404.html` for SPA deep links. Consequences to know about:
+`/app`, `/share/<id>` etc. answer HTTP 404 (the page still renders), assets get
+GitHub's `max-age=600` instead of a year, and there is no server runtime for
+per-share link previews or e-mail webhook/unsubscribe endpoints.
 
 Old `https://dramjournal.online/#/share/<id>` links keep working (rewritten to
 `/share/<id>` on load).
 
-## 6. DNS / e-mail (registrar or Cloudflare DNS)
+## 6. DNS / e-mail (registrar / Hostinger DNS)
 * **DMARC**: change `_dmarc` to `v=DMARC1; p=none; rua=mailto:dmarc@dramjournal.online`,
   watch reports for 2–4 weeks, then move to `p=quarantine`.
 * **SPF**: confirm Resend's records (return-path/`send.` subdomain) in the Resend
   dashboard → Domains; add the apex SPF it asks for.
-* **MX / reply handling**: `hello@dramjournal.online` has no MX — add Cloudflare Email
-  Routing (or similar) or use a `no-reply@` From address.
+* **MX / reply handling**: `hello@dramjournal.online` has no MX — add a mailbox
+  (Hostinger Email or similar) or use a `no-reply@` From address.
 * **CAA** (optional): `0 issue "letsencrypt.org"`.
 
 ## 7. Not done in code (and why)
@@ -87,9 +86,10 @@ Old `https://dramjournal.online/#/share/<id>` links keep working (rewritten to
 
 ## 8. Verification
 ```bash
-npm test && npm run build         # 297 tests + build
+npm test && npm run build         # tests + build
 npm audit --omit=dev              # 0 vulnerabilities
 ```
 Then: securityheaders.com, SSL Labs, Google Rich Results Test (JSON-LD), Search Console
 URL Inspection on `/`, Lighthouse (mobile), and the Facebook/Twitter card validators
-on a real `/share/<id>` link (Cloudflare only).
+on a real `/share/<id>` link (needs a server runtime for per-share previews; GitHub
+Pages only serves the default card).

@@ -28,25 +28,6 @@ describe('index.html (SEO + privacy)', () => {
   })
 })
 
-describe('public/_headers', () => {
-  const h = read('public/_headers')
-  it('sends the core security headers', () => {
-    for (const k of ['Strict-Transport-Security', 'X-Content-Type-Options: nosniff', 'Referrer-Policy', 'Permissions-Policy', 'Content-Security-Policy', "frame-ancestors 'none'", "object-src 'none'"]) {
-      expect(h, k).toContain(k)
-    }
-  })
-  it('CSP has no unsafe-eval and no wildcard script sources', () => {
-    const csp = h.match(/Content-Security-Policy: (.*)/)[1]
-    expect(csp).not.toMatch(/unsafe-eval/)
-    expect(csp).toMatch(/script-src 'self';/)
-  })
-  it('caches fingerprinted assets immutably and keeps shares out of the index', () => {
-    expect(h).toMatch(/\/assets\/\*\n\s+Cache-Control: public, max-age=31536000, immutable/)
-    expect(h).toMatch(/\/share\/\*\n\s+X-Robots-Tag: noindex/)
-    expect(h).toMatch(/\/wishlist\/\*\n\s+X-Robots-Tag: noindex/)
-  })
-})
-
 describe('robots.txt / sitemap.xml', () => {
   it('robots.txt has no inert #fragment rules, declares the sitemap, and keeps share previews fetchable', () => {
     const r = read('public/robots.txt')
