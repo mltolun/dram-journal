@@ -5,3 +5,4 @@ dist
 scripts/create-demo-user.js
 .supabase/.temp/
 supabase/.temp/
+.artifacts/
