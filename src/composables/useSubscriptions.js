@@ -2,8 +2,10 @@ import { ref } from 'vue'
 import { sb } from '../lib/supabase.js'
 import { currentUser } from './useAuth.js'
 import { useNotifications } from './useNotifications.js'
+import { displayNameFromEmail } from '../lib/tasteMatches.js'
 
 export const pendingRequests     = ref([])   // people who want to follow me
+export const sentRequests        = ref([])   // follow requests I sent (pending)
 export const myFollowing         = ref([])   // people I follow (accepted)
 export const myFollowers         = ref([])   // people who follow me (accepted)
 export const subscriptionsLoaded = ref(false)
@@ -11,12 +13,25 @@ export const subscriptionsError  = ref(false)
 
 // ── Queue a notification row (non-fatal — never blocks the UI action) ─────────
 
-async function queueNotification(type, toEmail, fromEmail) {
+async function queueNotification(type, toEmail, fromEmail, meta = null) {
   try {
-    await sb.from('pending_notifications').insert({ type, to_email: toEmail, from_email: fromEmail })
+    const row = { type, to_email: toEmail, from_email: fromEmail }
+    if (meta) row.meta = JSON.stringify(meta)
+    await sb.from('pending_notifications').insert(row)
   } catch (err) {
     console.warn('queueNotification failed:', err?.message)
   }
+}
+
+// Relationship between the signed-in user and a candidate id, from the
+// already-loaded subscription rows. 'accepted' = I follow them.
+export function relationshipStatus(candidateId) {
+  if (!candidateId) return 'none'
+  if (myFollowing.value.some(s => s.following_id === candidateId)) return 'accepted'
+  if (sentRequests.value.some(s => s.following_id === candidateId)) return 'pending_outgoing'
+  if (pendingRequests.value.some(s => s.follower_id === candidateId)) return 'pending_incoming'
+  if (myFollowers.value.some(s => s.follower_id === candidateId)) return 'follower'
+  return 'none'
 }
 
 export function useSubscriptions() {
@@ -37,6 +52,9 @@ export function useSubscriptions() {
 
     pendingRequests.value = data.filter(
       r => r.following_id === uid && r.status === 'pending'
+    )
+    sentRequests.value = data.filter(
+      r => r.follower_id === uid && r.status === 'pending'
     )
     myFollowing.value = data.filter(
       r => r.follower_id === uid && r.status === 'accepted'
@@ -82,6 +100,48 @@ export function useSubscriptions() {
 
     // Queue notification — daily Action will send the email
     queueNotification('follow_request', normalized, currentUser.value.email)
+  }
+
+  // ── Follow a discoverable user by id (taste matches, bottle pages) ────────
+  // The DB trigger stamps emails and forces status=pending; the returned row
+  // carries the candidate's email so the usual notification queue still works.
+  async function requestFollowById(targetId, matchContext = null) {
+    const uid = currentUser.value?.id
+    if (!uid) throw new Error('Not authenticated')
+    if (!targetId || targetId === uid) throw new Error('SELF')
+    const { data, error } = await sb.from('subscriptions').insert({
+      follower_id: uid,
+      following_id: targetId,
+      status: 'pending',
+      follower_email: currentUser.value.email?.toLowerCase(),
+    }).select('*').single()
+    if (error) {
+      if (error.code === '23505') throw new Error('DUPLICATE')
+      throw error
+    }
+    await loadSubscriptions()
+    const toEmail = data?.following_email
+    if (toEmail) {
+      const meta = matchContext ? {
+        match_kind: matchContext.kind || 'kindred',
+        shared_loved_names: (matchContext.shared_loved_names || []).slice(0, 2),
+        common_rated_count: matchContext.common_rated_count || 0,
+        shared_wishlist_count: matchContext.shared_wishlist_count || 0,
+        from_display_name: String(currentUser.value.user_metadata?.display_name || '').trim().slice(0, 40)
+          || displayNameFromEmail(currentUser.value.email),
+      } : null
+      await queueNotification('follow_request', toEmail, currentUser.value.email, meta)
+    }
+    try {
+      const { notify } = useNotifications()
+      await notify({
+        type: 'follow_request',
+        userId: targetId,
+        objectId: data?.id || null,
+        payload: { from_email: currentUser.value.email },
+      })
+    } catch { /* in-app notice is best-effort */ }
+    return data
   }
 
   // ── Accept a pending request ──────────────────────────────────────────────
@@ -150,11 +210,13 @@ export function useSubscriptions() {
 
   return {
     pendingRequests,
+    sentRequests,
     myFollowing,
     myFollowers,
     subscriptionsLoaded,
     loadSubscriptions,
     requestFollowByEmail,
+    requestFollowById,
     acceptRequest,
     removeSubscription,
     logActivity,

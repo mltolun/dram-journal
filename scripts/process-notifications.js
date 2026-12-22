@@ -58,6 +58,13 @@ const STRINGS = {
     followReqTxtHdr:   'New follow request',
     followReqTxtBody:  (name) => `${name} wants to follow your whisky journal.\n\nIf you accept, they'll receive a weekly digest of the whiskies you add, rate, and log as drams.`,
     followReqTxtCta: "Open the app and decide: yes, or delightfully mysterious?",
+    followReqTasteSubject: (name, kind) => `🥃 Your ${kind} ${name} wants to follow you`,
+    followReqMatchLine: (kind, loved, common) => loved?.length
+      ? `You’re ${kind === 'twin' ? 'taste twins' : 'kindred palates'} — you both loved ${loved.join(' and ')}.`
+      : `Kindred palate — you agree on ${common || 0} shared bottles.`,
+    followReqTxtMatchLine: (kind, loved, common) => loved?.length
+      ? `You’re ${kind === 'twin' ? 'taste twins' : 'kindred palates'} — you both loved ${loved.join(' and ')}.`
+      : `Kindred palate — you agree on ${common || 0} shared bottles.`,
     // Follow accepted
     followAccTag:      '✦ Request accepted',
     followAccHeadline: "They said yes! 🎉",
@@ -112,6 +119,13 @@ const STRINGS = {
     followReqTxtHdr:   'Nueva solicitud de seguimiento',
     followReqTxtBody:  (name) => `${name} quiere seguir tu diario de whiskies.\n\nSi aceptas, recibirá un resumen semanal de los whiskies que añadas, valores y registres como drams.`,
     followReqTxtCta: "Abre la app y decide: ¿sí, o misteriosamente no?",
+    followReqTasteSubject: (name, kind) => `🥃 Tu ${kind} ${name} quiere seguirte`,
+    followReqMatchLine: (kind, loved, common) => loved?.length
+      ? `Sois ${kind === 'twin' ? 'gemelos de paladar' : 'paladares afines'} — a ambos os encantó ${loved.join(' y ')}.`
+      : `Paladar afín — coincidís en ${common || 0} botellas compartidas.`,
+    followReqTxtMatchLine: (kind, loved, common) => loved?.length
+      ? `Sois ${kind === 'twin' ? 'gemelos de paladar' : 'paladares afines'} — a ambos os encantó ${loved.join(' y ')}.`
+      : `Paladar afín — coincidís en ${common || 0} botellas compartidas.`,
     // Follow accepted
     followAccTag:      '✦ Solicitud aceptada',
     followAccHeadline: "¡Han dicho que sí! 🎉",
@@ -211,8 +225,25 @@ function shell(body) {
 </html>`
 }
 
-function followRequestHtml(fromEmail) {
-  const name = fromEmail.split('@')[0]
+function senderDisplayName(fromEmail, meta) {
+  const explicit = String(meta?.from_display_name || '').trim()
+  if (explicit) return explicit
+  return String(fromEmail || '').split('@')[0].replace(/[._-]+/g, ' ').trim()
+    .replace(/\b\w/g, c => c.toUpperCase()) || 'Someone'
+}
+
+function tasteMatchMeta(meta) {
+  if (!meta || typeof meta !== 'object') return null
+  const loved = Array.isArray(meta.shared_loved_names) ? meta.shared_loved_names.filter(Boolean).slice(0, 2) : []
+  const kind = meta.match_kind === 'twin' ? 'twin' : 'kindred'
+  if (!loved.length && !Number(meta.common_rated_count)) return null
+  return { kind, loved, common: Number(meta.common_rated_count) || 0 }
+}
+
+function followRequestHtml(fromEmail, meta = null) {
+  const name = senderDisplayName(fromEmail, meta)
+  const match = tasteMatchMeta(meta)
+  const matchHtml = match ? `<div style="margin-top:14px;padding:10px 14px;background:rgba(200,130,42,0.08);border-radius:6px;font-size:12px;color:${PEAT_LIGHT};line-height:1.6;">${he(_s.followReqMatchLine(match.kind, match.loved, match.common))}</div>` : ''
   return shell(`
     <tr>
       <td style="padding:28px 32px 8px;">
@@ -226,6 +257,7 @@ function followRequestHtml(fromEmail) {
         </div>
         <div style="font-family:'Inter',Arial,sans-serif;font-size:13px;color:${PEAT_LIGHT};line-height:1.6;">
           ${_s.followReqBody(he(name))}
+          ${matchHtml}
         </div>
       </td>
     </tr>
@@ -242,11 +274,12 @@ function followRequestHtml(fromEmail) {
     </tr>`)
 }
 
-function followRequestText(fromEmail) {
-  const name = fromEmail.split('@')[0]
+function followRequestText(fromEmail, meta = null) {
+  const name = senderDisplayName(fromEmail, meta)
+  const match = tasteMatchMeta(meta)
   return `${_s.txtBrand} — ${_s.followReqTxtHdr}
 
-${_s.followReqTxtBody(name)}
+${_s.followReqTxtBody(name)}${match ? `\n\n${_s.followReqTxtMatchLine(match.kind, match.loved, match.common)}` : ''}
 
 ${_s.followReqTxtCta}: ${withCampaign(appLink('inbox'), 'activity')}
 
@@ -534,11 +567,17 @@ async function main() {
         console.log(`   – ${n.type} deferred (already mailed once this run)`)
         continue
       } else if (n.type === 'follow_request') {
+        let meta = null
+        try { meta = n.meta ? (typeof n.meta === 'string' ? JSON.parse(n.meta) : n.meta) : null } catch { meta = null }
+        const match = tasteMatchMeta(meta)
+        const subject = match
+          ? _s.followReqTasteSubject(senderDisplayName(n.from_email, meta), match.kind === 'twin' ? 'Taste Twin' : 'kindred palate')
+          : _s.followReqSubject
         await sendEmail(
           n.to_email,
-          _s.followReqSubject,
-          followRequestHtml(n.from_email),
-          followRequestText(n.from_email),
+          subject,
+          followRequestHtml(n.from_email, meta),
+          followRequestText(n.from_email, meta),
         )
         console.log(`   ✉ follow_request → ${n.to_email}`)
       } else if (n.type === 'follow_accepted') {

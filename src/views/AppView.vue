@@ -303,14 +303,20 @@
       v-if="shareModalWhisky"
       :whisky="shareModalWhisky"
       :initial-tab="shareModalInitialTab"
-      @close="shareModalWhisky = null"
+      @close="closeShareModal"
     />
 
     <PostSaveSharePrompt
       v-if="sharePromptWhisky"
       :whisky="sharePromptWhisky"
       @share="launchShareFromPrompt"
-      @close="sharePromptWhisky = null"
+      @close="closeSharePrompt"
+    />
+
+    <TasteTwinReveal
+      v-if="tasteRevealOpen"
+      @close="tasteRevealOpen = false"
+      @open-twins="openTwinsFromReveal"
     />
 
     <ScanModal
@@ -350,6 +356,7 @@ import { searchQuery } from '../composables/useSearch.js'
 import { COLOR_HEX } from '../lib/constants.js'
 import { statsOpen, subsOpen, featureOpen, inboxOpen, emailPrefsOpen } from '../composables/usePanels.js'
 import { takePendingImport } from '../lib/pendingImport.js'
+import { tasteEvidence, isMilestone } from '../lib/tasteMatches.js'
 import {
   Plus as PlusIcon,
   Search as SearchIcon,
@@ -382,6 +389,7 @@ const RecommendationsPanel = defineAsyncComponent(() => import('../components/Re
 const TimelinePanel        = defineAsyncComponent(() => import('../components/TimelinePanel.vue'))
 const FeedPanel            = defineAsyncComponent(() => import('../components/FeedPanel.vue'))
 const WishlistShareModal   = defineAsyncComponent(() => import('../components/WishlistShareModal.vue'))
+const TasteTwinReveal      = defineAsyncComponent(() => import('../components/TasteTwinReveal.vue'))
 const EmailPrefsPanel      = defineAsyncComponent(() => import('../components/EmailPrefsPanel.vue'))
 
 const { getSession } = useAuth()
@@ -422,6 +430,8 @@ const isViewMode    = ref(false)
 const shareModalWhisky = ref(null)
 const shareModalInitialTab = ref('send')
 const sharePromptWhisky = ref(null)
+const tasteRevealOpen = ref(false)
+const pendingTasteReveal = ref(false)
 const selectedWhiskyId = ref(String(route.query.whisky || ''))
 const scanOpen      = ref(false)
 const scanPrefill   = ref(null)
@@ -861,6 +871,37 @@ function openShareModal(w, initialTab = 'send') {
   shareModalInitialTab.value = initialTab
 }
 
+function armTasteReveal(w) {
+  pendingTasteReveal.value = (w.list || activeList.value) === 'journal'
+    && storage.get('dj_taste_reveal_seen') !== '1'
+    && isMilestone(tasteEvidence(whiskies.value))
+  if (!pendingTasteReveal.value) return
+  if (!sharePromptWhisky.value && !shareModalWhisky.value) maybeShowTasteReveal()
+}
+
+function maybeShowTasteReveal() {
+  if (!pendingTasteReveal.value || tasteRevealOpen.value) return
+  if (sharePromptWhisky.value || shareModalWhisky.value || modalOpen.value) return
+  pendingTasteReveal.value = false
+  storage.set('dj_taste_reveal_seen', '1')
+  tasteRevealOpen.value = true
+}
+
+function closeSharePrompt() {
+  sharePromptWhisky.value = null
+  maybeShowTasteReveal()
+}
+
+function closeShareModal() {
+  shareModalWhisky.value = null
+  maybeShowTasteReveal()
+}
+
+function openTwinsFromReveal() {
+  tasteRevealOpen.value = false
+  subsOpen.value = true
+}
+
 function launchShareFromPrompt() {
   if (!sharePromptWhisky.value) return
   shareModalWhisky.value = sharePromptWhisky.value
@@ -949,6 +990,7 @@ function onScanSaved(w) {
   if ((w.list || activeList.value) === 'journal' && storage.get('dj_no_share_prompt') !== '1') {
     sharePromptWhisky.value = w
   }
+  armTasteReveal(w)
 }
 
 function onSaved(w) {
@@ -965,6 +1007,7 @@ function onSaved(w) {
       sharePromptWhisky.value = w
     }
   }
+  armTasteReveal(w)
 }
 </script>
 

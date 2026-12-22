@@ -6,7 +6,27 @@
     <div v-else-if="!profile" class="profile-state" role="status">{{ t.profileNotPublic }}</div>
 
     <template v-else>
-      <h1>The <span>Dram</span> Journal — {{ t.publicProfile }}</h1>
+      <h1>The <span>Dram</span> Journal — {{ profile.display_name || t.publicProfile }}</h1>
+      <div v-if="currentUser && String(currentUser.id) !== String(route.params.userId)" class="profile-follow-row">
+        <button
+          v-if="relationship === 'accepted'"
+          type="button" class="profile-follow-btn profile-follow-btn--done" disabled
+        >{{ t.tasteFollowing }}</button>
+        <button
+          v-else-if="relationship === 'pending_outgoing'"
+          type="button" class="profile-follow-btn profile-follow-btn--done" disabled
+        >{{ t.tasteRequestSentLabel }}</button>
+        <button
+          v-else
+          type="button" class="profile-follow-btn"
+          :disabled="followingBusy"
+          @click="doFollow"
+        >{{ followingBusy ? t.sending : t.tasteFollow }}</button>
+      </div>
+      <section v-if="profile.flavour_profile" class="profile-section profile-wheel">
+        <h2>{{ t.tasteTheirPalate }}</h2>
+        <FlavorWheel :profile="profile.flavour_profile" />
+      </section>
       <div class="profile-stats">
         <div class="profile-stat"><div class="profile-num">{{ profile.dram_count }}</div><div class="profile-lbl">{{ t.profileDrams }}</div></div>
         <div class="profile-stat"><div class="profile-num">{{ profile.journal_count }}</div><div class="profile-lbl">{{ t.profileBottles }}</div></div>
@@ -36,23 +56,49 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
 import { sb } from '../lib/supabase.js'
 import { currentUser } from '../composables/useAuth.js'
 import { useI18n } from '../composables/useI18n.js'
 import { useNoindex } from '../composables/useNoindex.js'
+import { useSubscriptions, relationshipStatus } from '../composables/useSubscriptions.js'
+import { useToast } from '../composables/useToast.js'
+import FlavorWheel from '../components/FlavorWheel.vue'
 
 useNoindex()
 const route = useRoute()
 const { t } = useI18n()
 const loading = ref(true)
 const profile = ref(null)
+const { toast } = useToast()
+const { loadSubscriptions, requestFollowById } = useSubscriptions()
+const followingBusy = ref(false)
+const justSent = ref(false)
+const relationship = computed(() => {
+  if (justSent.value) return 'pending_outgoing'
+  return relationshipStatus(String(route.params.userId))
+})
+
+async function doFollow() {
+  followingBusy.value = true
+  try {
+    await requestFollowById(String(route.params.userId))
+    justSent.value = true
+    toast(t.value.tasteFollowFromMatch(profile.value?.display_name || ''))
+  } catch (e) {
+    toast(e?.message === 'DUPLICATE' ? t.value.alreadyRequested : t.value.tasteFollowFailed)
+    if (e?.message === 'DUPLICATE') justSent.value = true
+  } finally {
+    followingBusy.value = false
+  }
+}
 
 onMounted(async () => {
   try {
     const { data, error } = await sb.rpc('get_public_profile', { p_user_id: String(route.params.userId) })
     if (!error) profile.value = data
+    if (currentUser.value) await loadSubscriptions()
   } catch (e) {
     console.error('public profile load failed:', e)
   } finally {
@@ -81,5 +127,10 @@ onMounted(async () => {
 .profile-badges { display: flex; flex-wrap: wrap; gap: 8px; }
 .profile-badge { border: 0.5px solid var(--border-hi); color: var(--amber-light); border-radius: 999px; padding: 4px 12px; font-size: 0.8rem; }
 .profile-cta { display: inline-flex; text-decoration: none; margin-top: 8px; }
+.profile-follow-row { display: flex; justify-content: center; margin-bottom: 22px; }
+.profile-follow-btn { font: inherit; font-size: 0.85rem; font-weight: 600; cursor: pointer; padding: 9px 18px; border-radius: 999px; border: 0.5px solid var(--amber); background: var(--amber); color: var(--on-amber); }
+.profile-follow-btn:disabled { opacity: 0.55; cursor: default; }
+.profile-follow-btn--done { background: none; color: var(--success); border-color: var(--success); }
+.profile-wheel { display: flex; flex-direction: column; align-items: center; }
 @media (max-width: 560px) { .profile-stats { grid-template-columns: repeat(2, 1fr); } }
 </style>

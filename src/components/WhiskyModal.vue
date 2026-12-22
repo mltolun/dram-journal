@@ -266,6 +266,8 @@
           </div>
         </div>
 
+        <BottleKindred v-if="props.editing" :whisky="props.editing" />
+
         <div class="modal-actions">
           <button class="btn-save" :disabled="editLoading" @click="emit('share', props.editing || form)">
             <Share2Icon :size="14" /> {{ t.share }}
@@ -554,6 +556,7 @@ import { ATTRS, DEFAULTS, TYPE_LABELS } from '../lib/constants.js'
 import { compressImage } from '../utils/compressImage.js'
 import Autocomplete from './Autocomplete.vue'
 import PhotoUpload  from './PhotoUpload.vue'
+import BottleKindred from './BottleKindred.vue'
 
 const props = defineProps({
   editing: Object,

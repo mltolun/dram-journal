@@ -104,6 +104,33 @@
         <div v-else class="flavor-empty">{{ t.statsNotEnoughData }}</div>
       </div>
 
+      <!-- Taste twins -->
+      <div class="stats-section" v-if="flavorProfile">
+        <div class="stats-section-label">{{ t.tasteTwinsTitle }}</div>
+        <div v-if="discoveryMode === 'private'" class="taste-cta">
+          <p>{{ t.tasteMilestoneText }}</p>
+          <button type="button" class="badge-share-btn taste-open-btn" @click="openTwins">{{ t.tasteMeetTwins }}</button>
+        </div>
+        <template v-else>
+          <div v-if="tasteMatchesLoading" class="flavor-empty" role="status">{{ t.loading }}</div>
+          <TasteMatchCard
+            v-else-if="topMatch"
+            :match="topMatch"
+            :show-dismiss="false"
+            @preview="previewOpen = true"
+          />
+          <p v-else class="flavor-empty">{{ t.tasteNoMatchesYet }}</p>
+          <button type="button" class="badge-share-btn taste-open-btn" @click="openTwins">{{ t.tasteMeetTwins }}</button>
+        </template>
+      </div>
+
+      <TastePalatePreview
+        v-if="previewOpen && topMatch"
+        :candidate-id="topMatch.user_id"
+        :match="topMatch"
+        @close="previewOpen = false"
+      />
+
       <!-- Regional Passport -->
       <div class="stats-section" v-if="passport.length">
         <div class="stats-section-label"><MapIcon :size="11" style="display:inline;vertical-align:middle;margin-right:5px;" />{{ t.statsPassport }}</div>
@@ -159,7 +186,7 @@
 </template>
 
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import {
   ArrowLeft as ArrowLeftIcon,
@@ -176,6 +203,10 @@ import { currentUser } from '../composables/useAuth.js'
 import { useToast } from '../composables/useToast.js'
 import { useDialog } from '../composables/useDialog.js'
 import FlavorWheel from './FlavorWheel.vue'
+import TasteMatchCard from './TasteMatchCard.vue'
+import TastePalatePreview from './TastePalatePreview.vue'
+import { useTasteMatches } from '../composables/useTasteMatches.js'
+import { subsOpen } from '../composables/usePanels.js'
 
 const emit = defineEmits(['close'])
 
@@ -183,15 +214,26 @@ const rootEl = ref(null)
 useDialog(rootEl, { onClose: () => emit('close') })
 
 const { badges, earnedCount, passport, flavorProfile, continentPassport, quest } = useBadges()
+const { tasteMatches, tasteMatchesLoading, discoveryMode, loadMatches } = useTasteMatches()
+const previewOpen = ref(false)
+const topMatch = computed(() => tasteMatches.value.find(m => m.kind !== 'opposite') || null)
+function openTwins() {
+  emit('close')
+  subsOpen.value = true
+}
+onMounted(() => {
+  if (discoveryMode.value !== 'private') loadMatches()
+})
 const { t } = useI18n()
 const { toast } = useToast()
 const publicProfile = computed(() => currentUser.value?.user_metadata?.public_profile === true || currentUser.value?.user_metadata?.public_profile === 'true')
 async function togglePublicProfile(e) {
   const on = e.target.checked
   try {
-    const { error } = await sb.auth.updateUser({ data: { public_profile: on } })
+    const tasteDiscovery = on ? 'public' : (discoveryMode.value === 'public' ? 'matches' : discoveryMode.value)
+    const { error } = await sb.auth.updateUser({ data: { public_profile: on, taste_discovery: tasteDiscovery } })
     if (error) throw error
-    if (currentUser.value) currentUser.value = { ...currentUser.value, user_metadata: { ...(currentUser.value.user_metadata || {}), public_profile: on } }
+    if (currentUser.value) currentUser.value = { ...currentUser.value, user_metadata: { ...(currentUser.value.user_metadata || {}), public_profile: on, taste_discovery: tasteDiscovery } }
   } catch (err) {
     console.error('public profile toggle failed:', err)
     e.target.checked = !on
@@ -474,6 +516,9 @@ function continentLabel(continent) {
   line-height: 1.4;
 }
 
+.taste-cta { color: var(--text-secondary); font-size: 0.85rem; line-height: 1.55; }
+.taste-cta p { margin: 0 0 10px; }
+.taste-open-btn { margin: 12px 0 0; }
 .public-profile { border-top: 0.5px solid var(--border); padding-top: 16px; margin-bottom: 12px; }
 .public-profile-label { display: flex; gap: 8px; align-items: center; font-size: 0.85rem; font-weight: 600; cursor: pointer; }
 .public-profile-hint { font-size: 0.78rem; color: var(--text-secondary); margin: 6px 0 8px; line-height: 1.5; }

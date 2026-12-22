@@ -82,8 +82,12 @@
             </div>
 
             <div class="inbox-follow-from">
-              <span class="inbox-follow-email">{{ req.follower_email || req.follower_id }}</span>
+              <span class="inbox-follow-email">{{ displayLabelFor(req) }}</span>
               {{ t.wantsToFollow }}
+            </div>
+            <div v-if="pendingPalate(req)" class="inbox-follow-match">
+              <span>{{ t.tasteRequestPreviewMatch }} · {{ pendingMatchLine(req) }}</span>
+              <button type="button" class="inbox-match-preview" @click="previewMatch = pendingPalate(req)">{{ t.tastePreviewPalate }}</button>
             </div>
 
             <div class="inbox-follow-actions">
@@ -309,6 +313,12 @@
       </template>
 
     </div>
+    <TastePalatePreview
+      v-if="previewMatch"
+      :candidate-id="previewMatch.user_id"
+      :match="previewMatch"
+      @close="previewMatch = null"
+    />
   </div>
 </template>
 
@@ -324,6 +334,9 @@ import { useDialog } from '../composables/useDialog.js'
 import { useToast } from '../composables/useToast.js'
 import { useConfirm } from '../composables/useConfirm.js'
 import { useWhiskies } from '../composables/useWhiskies.js'
+import { useTasteMatches } from '../composables/useTasteMatches.js'
+import TastePalatePreview from './TastePalatePreview.vue'
+import { displayNameFromEmail, kindLabelKey, matchKind, matchReasons } from '../lib/tasteMatches.js'
 import { pickImportFields } from '../lib/shareImport.js'
 import { track } from '../lib/analytics.js'
 
@@ -332,6 +345,19 @@ const emit = defineEmits(['close'])
 const { loadInbox, loadSent, markRead, markAllRead, deleteMessage, deleteSentMessage, sendMessage } = useMessages()
 const { notifications, unreadNotifCount, loadNotifications, markNotifRead, markAllNotifsRead } = useNotifications()
 const { loadSubscriptions, acceptRequest, removeSubscription } = useSubscriptions()
+const { loadPalate } = useTasteMatches()
+const pendingPalates = ref({})
+const previewMatch = ref(null)
+
+function pendingPalate(req) { return pendingPalates.value[req.follower_id] || null }
+function displayLabelFor(req) { return displayNameFromEmail(req.follower_email) }
+function pendingMatchLine(req) {
+  const m = pendingPalate(req)
+  if (!m) return ''
+  const kind = t.value[kindLabelKey(matchKind(m))] || ''
+  const reason = matchReasons(m, t.value, 1)[0] || ''
+  return [kind, reason].filter(Boolean).join(' — ')
+}
 const { t, locale } = useI18n()
 const { confirmAction } = useConfirm()
 const { insertWhisky } = useWhiskies()
@@ -376,6 +402,11 @@ const allItems = computed(() =>
 
 onMounted(async () => {
   await Promise.all([loadInbox(), loadSubscriptions(), loadNotifications()])
+  await Promise.allSettled(pendingRequests.value.map(req =>
+    loadPalate(req.follower_id).then(data => {
+      if (data) pendingPalates.value = { ...pendingPalates.value, [req.follower_id]: data }
+    })
+  ))
 })
 
 async function switchTab(tab) {
@@ -465,6 +496,7 @@ function senderName(email) {
 function notifTitle(n) {
   if (n.type === 'badge') return n.payload?.badge_name || t.value.notifBadge
   if (n.type === 'follow_accepted') return t.value.followAcceptedTitle(senderName(n.actor_email || n.payload?.from_email))
+  if (n.type === 'follow_request') return t.value.followRequestTitle?.(senderName(n.actor_email || n.payload?.from_email)) || t.value.notifFollow
   return t.value.notifFollow
 }
 
@@ -838,6 +870,11 @@ function formatDate(iso) {
   display: block;
   margin-bottom: 2px;
 }
+.inbox-follow-match {
+  display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;
+  margin: -4px 0 10px; font-size: 0.78rem; color: var(--amber-light); line-height: 1.45;
+}
+.inbox-match-preview { background: none; border: none; color: var(--amber-light); cursor: pointer; font: inherit; font-size: 0.78rem; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; padding: 2px 0; }
 .inbox-follow-actions {
   display: flex;
   gap: 8px;

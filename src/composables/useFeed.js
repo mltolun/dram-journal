@@ -3,6 +3,7 @@ import { sb } from '../lib/supabase.js'
 import { myFollowing, useSubscriptions } from './useSubscriptions.js'
 import { currentUser } from './useAuth.js'
 import { FEED_ACTIVITY_TYPES, buildSocialItems } from '../lib/feedMerge.js'
+import { displayNameFromEmail } from '../lib/tasteMatches.js'
 
 export const feedItems    = ref([])
 export const feedLoading  = ref(false)
@@ -35,8 +36,7 @@ export function useFeed() {
        const nameMap = new Map()
        for (const s of following) {
          const email = s.following_email || ''
-         const name = email.split('@')[0].replace(/[._-]+/g, ' ').trim()
-         nameMap.set(s.following_id, name || email.slice(0, 14))
+         nameMap.set(s.following_id, displayNameFromEmail(email))
        }
        displayNames.value = nameMap
 

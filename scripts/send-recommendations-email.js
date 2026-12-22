@@ -42,6 +42,17 @@ const STRINGS = {
     weeklyHeadline: "Three bottles. One tempted palate. Sound like a plan?",
     weeklyBody: "We raided your journal’s greatest hits and matched you with three bottles worth chasing. Save one, ignore three — no judgement. And below: what your friends have been pouring.",
     picksTag: "✦ Your three this week",
+    twinsTag: "✦ Taste twins this week",
+    twinsHeadline: "Published palates you’ll click with",
+    twinsBody: "Drinkers whose bottles line up with yours — preview their palate before you follow.",
+    twinsCta: "Meet your Taste Twins →",
+    twinKind: { twin: 'Taste Twin', kindred: 'Kindred palate', explorer: 'Worth exploring' },
+    twinLoved: (names) => `You both loved ${names}`,
+    twinAgree: (n) => `You agree on ${n} shared bottles`,
+    twinWishlist: (n) => `${n === 1 ? '1 bottle' : `${n} bottles`} on both wishlists`,
+    txtTwinsHdr: 'TASTE TWINS THIS WEEK',
+    txtTwinsIntro: 'Drinkers whose palates line up with yours:',
+    txtTwinsCta: 'Meet them in the app',
     friendsTag:       '✦ Friends this week',
     friendsHeadline: "What have your friends been pouring?",
     friendsBody: "Fresh notes from the people you follow. Anything here that makes you thirsty?",
@@ -74,6 +85,17 @@ const STRINGS = {
     weeklyHeadline: "Tres botellas. Un paladar tentado. ¿Planazo?",
     weeklyBody: "Hemos revisado los éxitos de tu diario y te hemos emparejado con tres botellas que merecen la caza. Guarda una, ignora tres — sin juzgar. Y abajo: lo que se han servido tus amigos.",
     picksTag: "✦ Tus tres de esta semana",
+    twinsTag: "✦ Gemelos de paladar esta semana",
+    twinsHeadline: "Paladares publicados con los que congeniarás",
+    twinsBody: "Bebedores cuyas botellas coinciden con las tuyas — explora su paladar antes de seguirles.",
+    twinsCta: "Conoce a tus gemelos de paladar →",
+    twinKind: { twin: 'Gemelo de paladar', kindred: 'Paladar afín', explorer: 'Por descubrir' },
+    twinLoved: (names) => `A ambos os encantó ${names}`,
+    twinAgree: (n) => `Coincidís en ${n} botellas compartidas`,
+    twinWishlist: (n) => `${n === 1 ? '1 botella' : `${n} botellas`} en ambas listas de deseos`,
+    txtTwinsHdr: 'GEMELOS DE PALADAR ESTA SEMANA',
+    txtTwinsIntro: 'Bebedores cuyo paladar coincide con el tuyo:',
+    txtTwinsCta: 'Conoce a tus gemelos en la app',
     friendsTag:       '✦ Amigos esta semana',
     friendsHeadline: "¿Qué se han servido tus amigos?",
     friendsBody: "Notas frescas de a quienes sigues. ¿Algo que te abra el apetito?",
@@ -393,9 +415,72 @@ function activityUserBlock(userGroup, locale = 'en') {
   </tr>`
 }
 
+// ─── Taste twins section ──────────────────────────────────────────────────────
+
+function twinReason(match) {
+  const loved = (match.shared_loved_names || []).slice(0, 2)
+  if (loved.length) return _s.twinLoved(loved.join(' and '))
+  if (match.common_rated_count >= 1) return _s.twinAgree(match.common_rated_count)
+  return ''
+}
+
+function twinsSectionHtml(tasteMatches) {
+  if (!tasteMatches?.length) return ''
+  const rows = tasteMatches.slice(0, 3).map(m => {
+    const reason = twinReason(m)
+    const wish = m.shared_wishlist_count > 0 ? ` · ${_s.twinWishlist(m.shared_wishlist_count)}` : ''
+    return `<tr>
+      <td style="padding:10px 0;border-bottom:1px solid rgba(200,130,42,0.15);">
+        <div style="font-family:'Inter',Arial,sans-serif;font-size:13px;font-weight:600;color:${CREAM};">
+          ${escapeHtml(m.display_name || 'A fellow drinker')}
+          <span style="font-family:'JetBrains Mono',monospace;font-size:9px;letter-spacing:0.08em;
+                       text-transform:uppercase;color:${AMBER};margin-left:6px;">${escapeHtml(_s.twinKind[m.kind] || _s.twinKind.explorer)}</span>
+        </div>
+        ${reason || wish ? `<div style="font-family:'Inter',Arial,sans-serif;font-size:12px;color:${PEAT_LIGHT};line-height:1.5;margin-top:3px;">${escapeHtml(reason)}${escapeHtml(wish)}</div>` : ''}
+      </td>
+    </tr>`
+  }).join('')
+  return `
+          <tr>
+            <td style="padding:8px 32px 0;">
+              <div style="border-top:1px solid rgba(200,130,42,0.2);"></div>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:24px 32px 8px;">
+              <div style="font-family:'JetBrains Mono',monospace;font-size:9px;letter-spacing:0.2em;
+                          text-transform:uppercase;color:${AMBER};margin-bottom:8px;">${_s.twinsTag}</div>
+              <div style="font-family:'Inter',Arial,sans-serif;font-size:17px;font-weight:400;color:${CREAM};line-height:1.3;margin-bottom:6px;">${_s.twinsHeadline}</div>
+              <div style="font-family:'Inter',Arial,sans-serif;font-size:12px;color:${PEAT_LIGHT};line-height:1.6;">${_s.twinsBody}</div>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:0 32px 4px;">
+              <table cellpadding="0" cellspacing="0" border="0" width="100%">${rows}</table>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:6px 32px 4px;">
+              <a href="${withCampaign(appLink('friends'), 'weekly')}"
+                 style="font-family:'JetBrains Mono',monospace;font-size:11px;letter-spacing:0.12em;
+                        text-transform:uppercase;color:${AMBER};text-decoration:none;">${_s.twinsCta}</a>
+            </td>
+          </tr>`
+}
+
+function twinsSectionText(tasteMatches) {
+  if (!tasteMatches?.length) return ''
+  const lines = tasteMatches.slice(0, 3).map(m => {
+    const reason = twinReason(m)
+    const wish = m.shared_wishlist_count > 0 ? ` · ${_s.twinWishlist(m.shared_wishlist_count)}` : ''
+    return `  • ${m.display_name || 'A fellow drinker'} (${_s.twinKind[m.kind] || _s.twinKind.explorer})${reason ? ` — ${reason}` : ''}${wish}`
+  }).join('\n')
+  return `\n\n${_s.txtTwinsHdr}\n-----------------\n${_s.txtTwinsIntro}\n${lines}\n${_s.txtTwinsCta}: ${withCampaign(appLink('friends'), 'weekly')}`
+}
+
 // ─── Full email HTML ──────────────────────────────────────────────────────────
 
-function buildEmailHtml(recs, followerActivity, authorEmailMap, generatedAt) {
+function buildEmailHtml(recs, followerActivity, authorEmailMap, generatedAt, tasteMatches = []) {
   const dateStr = new Date(generatedAt).toLocaleDateString('en-GB', {
     day: 'numeric', month: 'long', year: 'numeric',
   })
@@ -521,6 +606,7 @@ function buildEmailHtml(recs, followerActivity, authorEmailMap, generatedAt) {
           </tr>
 
           ${activitySection}
+          ${twinsSectionHtml(tasteMatches)}
 
           <!-- ── CTA ── -->
           <tr>
@@ -576,7 +662,7 @@ function buildEmailHtml(recs, followerActivity, authorEmailMap, generatedAt) {
 
 // ─── Plain-text fallback ──────────────────────────────────────────────────────
 
-function buildEmailText(recs, followerActivity, authorEmailMap, generatedAt) {
+function buildEmailText(recs, followerActivity, authorEmailMap, generatedAt, tasteMatches = []) {
   const dateStr = new Date(generatedAt).toLocaleDateString('en-GB', {
     day: 'numeric', month: 'long', year: 'numeric',
   })
@@ -614,7 +700,7 @@ function buildEmailText(recs, followerActivity, authorEmailMap, generatedAt) {
 ${_s.txtPicksHdr}
 ${_s.txtPicksIntro}
 
-${recLines}${activityText}
+${recLines}${activityText}${twinsSectionText(tasteMatches)}
 
 ${_s.txtGeneratedOn(dateStr)}
 ${_s.txtOpen}
@@ -635,14 +721,15 @@ ${_s.txtSignoff}`
  * @param {string} [locale='en']    - 'en' or 'es'
  * @param {'named'|'question'} [variant='named'] - subject-line experiment arm
  */
-export async function sendWeeklyEmail(toEmail, recs, followerActivity, authorEmailMap, generatedAt, locale = 'en', variant = 'named') {
+export async function sendWeeklyEmail(toEmail, recs, followerActivity, authorEmailMap, generatedAt, locale = 'en', variant = 'named', tasteMatches = []) {
   if (!RESEND_API_KEY) throw new Error('RESEND_API_KEY env var is not set')
 
   _s = STRINGS[locale] ?? STRINGS.en
   _unsubUrl = unsubscribeUrl(toEmail, 'weekly')
 
-  const html = buildEmailHtml(recs, followerActivity, authorEmailMap, generatedAt)
-  const text = buildEmailText(recs, followerActivity, authorEmailMap, generatedAt)
+  const twins = Array.isArray(tasteMatches) ? tasteMatches.slice(0, 3) : []
+  const html = buildEmailHtml(recs, followerActivity, authorEmailMap, generatedAt, twins)
+  const text = buildEmailText(recs, followerActivity, authorEmailMap, generatedAt, twins)
 
   // Experiment arm is encoded in the tag so email_events can be split by
   // variant (open/click per arm) without a second table.
@@ -671,3 +758,5 @@ export async function sendWeeklyEmail(toEmail, recs, followerActivity, authorEma
 // Keep the old export name as an alias for any tooling that calls it directly
 export const sendRecommendationsEmail = (toEmail, recs, generatedAt) =>
   sendWeeklyEmail(toEmail, recs, [], {}, generatedAt)
+
+export { buildEmailHtml, buildEmailText }

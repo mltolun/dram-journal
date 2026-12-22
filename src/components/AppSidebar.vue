@@ -129,7 +129,7 @@
 
   <!-- ── Panels ────────────────────────────────────────────────────────────── -->
   <StatsPanel v-if="statsOpen" @close="statsOpen = false" />
-  <SubscriptionsPanel v-if="subsOpen" @close="subsOpen = false" />
+  <SubscriptionsPanel v-if="subsOpen" @close="subsOpen = false" @add-bottle="onAddBottleFromSubs" />
   <FeatureRequestPanel v-if="featureOpen" @close="featureOpen = false" />
 </template>
 
@@ -166,6 +166,11 @@ const { t } = useI18n()
 const { badges, earnedCount } = useBadges()
 
 const moreOpen     = ref(false)
+
+function onAddBottleFromSubs() {
+  subsOpen.value = false
+  window.dispatchEvent(new Event('dj:open-add'))
+}
 const moreBtn      = ref(null)
 const popoverEl    = ref(null)
 const popoverStyle = ref({})

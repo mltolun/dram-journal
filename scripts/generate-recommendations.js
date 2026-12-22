@@ -18,6 +18,7 @@ import { createClient } from '@supabase/supabase-js'
 import { sendWeeklyEmail } from './send-recommendations-email.js'
 import { wantsEmail, recordSend, isSuppressed, isLocalMorning } from './lib/email-prefs.js'
 import { selectRecommendations } from './lib/recommendations.js'
+import { computeTasteMatches, displayNameFor } from './lib/taste-matches.js'
 
 const SUPABASE_URL = process.env.SUPABASE_URL
 const SUPABASE_SERVICE_KEY = process.env.SUPABASE_SERVICE_KEY
@@ -93,6 +94,22 @@ async function fetchFollowerActivity(userId) {
   return activity || []
 }
 
+async function fetchFollowingIds(userId) {
+  const { data } = await sb.from('subscriptions').select('following_id')
+    .eq('follower_id', userId).eq('status', 'accepted')
+  return new Set((data || []).map(s => s.following_id))
+}
+
+async function fetchDismissalsByUser() {
+  const map = {}
+  try {
+    const { data, error } = await sb.from('taste_match_dismissals').select('user_id, candidate_id')
+    if (error) return map
+    for (const row of data || []) (map[row.user_id] ??= new Set()).add(row.candidate_id)
+  } catch { /* migration pending — digest simply shows those people again */ }
+  return map
+}
+
 async function main() {
   console.log('[recommendations] Starting deterministic scoring run...')
   const allUsers = await fetchAllUsers()
@@ -119,6 +136,7 @@ async function main() {
   const catalogueList = catalogue || []
 
   // Impressions: recently shown (56d) + dismissed forever, per user.
+  const dismissalsByUser = await fetchDismissalsByUser()
   const impressionsByUser = {}
   const since56 = new Date(Date.now() - 56 * 86_400_000).toISOString()
   const { data: impressions } = await sb
@@ -205,10 +223,18 @@ async function main() {
           const authorIds = [...new Set(followerActivity.map((a) => a.user_id))]
           const authorEmailMap = {}
           if (authorIds.length) {
-            for (const u of allUsers) if (authorIds.includes(u.id)) authorEmailMap[u.id] = u.email
+            for (const u of allUsers) if (authorIds.includes(u.id)) authorEmailMap[u.id] = displayNameFor(u)
           }
+          // Taste twins for the digest: new palates only (skip people already
+          // followed and anyone this user dismissed in the app).
+          let tasteMatches = []
           try {
-            await sendWeeklyEmail(user.email, enriched, followerActivity, authorEmailMap, generatedAt, locale, subjectVariant)
+            const excludeIds = await fetchFollowingIds(userId)
+            for (const id of dismissalsByUser[userId] || []) excludeIds.add(id)
+            tasteMatches = computeTasteMatches({ user, users: allUsers, byUser, excludeIds, limit: 3 })
+          } catch { /* digest stays recommendations + activity */ }
+          try {
+            await sendWeeklyEmail(user.email, enriched, followerActivity, authorEmailMap, generatedAt, locale, subjectVariant, tasteMatches)
             emailSent = true
             await recordSend(sb, user.email, `weekly_${subjectVariant}`, userId)
             console.log(`     ✉ Weekly e-mail sent to ${user.email} (${subjectVariant})`)
