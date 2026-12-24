@@ -17,15 +17,15 @@ export function isDiscoverable(metadata) {
   return discoveryModeFromMetadata(metadata) !== 'private'
 }
 
-export function displayNameFromEmail(email) {
+export function displayNameFromEmail(email, fallback = 'Dram friend') {
   const local = String(email || '').split('@')[0].replace(/[._-]+/g, ' ').trim()
-  if (!local) return 'Dram friend'
+  if (!local) return fallback
   return local.replace(/\b\w/g, c => c.toUpperCase())
 }
 
-export function displayLabel(person) {
-  if (!person) return 'Dram friend'
-  return person.display_name || displayNameFromEmail(person.email) || 'Dram friend'
+export function displayLabel(person, fallback = 'Dram friend') {
+  if (!person) return fallback
+  return person.display_name || displayNameFromEmail(person.email, fallback) || fallback
 }
 
 export function initials(name) {
@@ -108,12 +108,12 @@ export function flavourSplits(mine, theirs, n = 2) {
     .map(x => x.key)
 }
 
-export function joinNames(names = []) {
+export function joinNames(names = [], andWord = 'and') {
   const clean = [...new Set((names || []).filter(Boolean))]
   if (!clean.length) return ''
   if (clean.length === 1) return clean[0]
-  if (clean.length === 2) return `${clean[0]} and ${clean[1]}`
-  return `${clean.slice(0, -1).join(', ')} and ${clean[clean.length - 1]}`
+  if (clean.length === 2) return `${clean[0]} ${andWord} ${clean[1]}`
+  return `${clean.slice(0, -1).join(', ')} ${andWord} ${clean[clean.length - 1]}`
 }
 
 // Build plain-English reasons from a match payload. `t` is the locale object;
@@ -122,16 +122,16 @@ export function matchReasons(match, t, limit = 3) {
   if (!match || !t) return []
   const reasons = []
   const loved = match.shared_loved_names || []
-  if (loved.length) reasons.push(t.tasteReasonLoved(joinNames(loved.slice(0, 3))))
+  if (loved.length) reasons.push(t.tasteReasonLoved(joinNames(loved.slice(0, 3), t.andWord || 'and')))
   if (match.common_rated_count >= 3 && Number(match.avg_rating_diff ?? 99) <= 1) {
     reasons.push(t.tasteReasonAgree(match.common_rated_count))
   }
   const tops = topAttributes(match.flavour_profile).map(a => t.attrs?.[a] || a)
   if (tops.length && match.kind !== 'opposite') {
-    reasons.push(t.tasteReasonFlavour(joinNames(tops.map(x => x.toLowerCase()))))
+    reasons.push(t.tasteReasonFlavour(joinNames(tops.map(x => x.toLowerCase()), t.andWord || 'and')))
   }
   const distilleries = match.shared_distilleries || []
-  if (distilleries.length) reasons.push(t.tasteReasonDistilleries(joinNames(distilleries.slice(0, 2))))
+  if (distilleries.length) reasons.push(t.tasteReasonDistilleries(joinNames(distilleries.slice(0, 2), t.andWord || 'and')))
   if (match.shared_wishlist_count > 0) {
     reasons.push(t.tasteReasonWishlist(match.shared_wishlist_count))
   }

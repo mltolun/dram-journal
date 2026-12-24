@@ -26,7 +26,7 @@
       <section><h2>{{ t.faq3Q }}</h2><p>{{ t.faq3A }}</p></section>
       <section><h2>{{ t.faq4Q }}</h2><p>{{ t.faq4A }}</p></section>
       <section><h2>{{ t.faq5Q }}</h2><p>{{ t.faq5A }}</p></section>
-      <p class="legal-contact">{{ t.contactLine }}</p>
+      <p class="legal-contact" v-html="contactHtml"></p>
     </template>
 
     <nav class="legal-nav">
@@ -46,6 +46,13 @@ import { useI18n } from '../composables/useI18n.js'
 const route = useRoute()
 const { t } = useI18n()
 const page = computed(() => route.meta.page || 'help')
+
+// Turn the support address in the help contact line into a real mailto link.
+const contactHtml = computed(() => {
+  const esc = String(t.value.contactLine || '')
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+  return esc.replace(/([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})/g, '<a href="mailto:$1">$1</a>')
+})
 </script>
 
 <style scoped>
@@ -59,4 +66,9 @@ const page = computed(() => route.meta.page || 'help')
 .legal-contact { border: 0.5px solid var(--border-hi); border-radius: var(--radius-md, 12px); padding: 16px; margin-top: 8px; }
 .legal-nav { display: flex; gap: 18px; flex-wrap: wrap; margin-top: 40px; padding-top: 20px; border-top: 0.5px solid var(--border); }
 .legal-nav a { color: var(--amber-light); text-decoration: none; font-size: 0.85rem; }
+.legal-contact :deep(a) { color: var(--amber-light); }
+@media (pointer: coarse) {
+  .legal-back, .legal-nav a, .legal-contact :deep(a) { display: inline-flex; align-items: center; min-height: 40px; padding: 0 4px; }
+  .legal-nav { gap: 8px 14px; }
+}
 </style>

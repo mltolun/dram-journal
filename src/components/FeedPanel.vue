@@ -16,10 +16,10 @@
 
     <!-- No follows and no editorial content -->
     <div v-else-if="feedItems.length === 0 && myFollowing.length === 0" class="feed-empty">
-      <div class="feed-empty-icon"><EyeIcon :size="40" /></div>
+      <div class="feed-empty-icon"><EyeIcon :size="40" aria-hidden="true" /></div>
       <div class="feed-empty-text">{{ t.feedNoFollows }}</div>
       <div class="feed-empty-sub">{{ t.feedNoFollowsSub }}</div>
-      <button class="feed-refresh-btn" @click="openSubs">{{ t.friendsFollowers }}</button>
+      <button class="feed-refresh-btn" @click="openSubs">{{ t.findFriends }}</button>
     </div>
 
     <!-- Has follows but no activity at all -->
@@ -31,8 +31,9 @@
 
     <!-- Has items but search filtered them all out -->
     <div v-else-if="filteredFeed.length === 0" class="feed-empty" role="status">
-      <div class="feed-empty-icon"><GlassWaterIcon :size="40" /></div>
+      <div class="feed-empty-icon"><GlassWaterIcon :size="40" aria-hidden="true" /></div>
       <div class="feed-empty-text">{{ t.noResultsFor(searchQuery) }}</div>
+      <button type="button" class="feed-refresh-btn" @click="searchQuery = ''">{{ t.clearSearchFilters }}</button>
     </div>
 
     <!-- Feed list: mixed social + editorial, newest first -->
@@ -43,9 +44,10 @@
           <button type="button" class="feed-lane-btn" :class="{ active: lane === 'friends' }" :aria-pressed="lane === 'friends'" @click="lane = 'friends'">{{ t.friendsFollowers }}</button>
           <button type="button" class="feed-lane-btn" :class="{ active: lane === 'news' }" :aria-pressed="lane === 'news'" @click="lane = 'news'">{{ t.feedNewsLane }}</button>
         </div>
-        <button type="button" class="feed-refresh-btn" @click="openSubs">{{ t.friendsFollowers }}</button>
+        <button type="button" class="feed-refresh-btn" @click="openSubs">{{ t.findFriends }}</button>
         <button type="button" class="feed-refresh-btn" @click="loadFeed">{{ t.feedRefresh }}</button>
       </div>
+      <div v-if="feedPartialError" class="feed-partial-warning" role="status">⚠ {{ t.feedPartial }}</div>
       <div v-if="rankedFeed.length === 0" class="feed-empty" role="status">
         <div class="feed-empty-text">{{ t.feedLaneEmpty }}</div>
       </div>
@@ -74,7 +76,7 @@
                 <span class="feed-time">{{ relativeTime(item.created_at) }}</span>
               </div>
               <div class="feed-editorial-title">
-                <a v-if="item.source_url" :href="item.source_url" target="_blank" rel="noopener" class="feed-editorial-link">{{ item.title }}</a>
+                <a v-if="item.source_url" :href="item.source_url" target="_blank" rel="noopener" class="feed-editorial-link" :aria-label="`${item.title} (${t.opensNewTab})`">{{ item.title }} <span aria-hidden="true">↗</span></a>
                 <span v-else>{{ item.title }}</span>
               </div>
               <div v-if="item.body" class="feed-editorial-desc">{{ item.body }}</div>
@@ -98,9 +100,9 @@
             <div class="feed-card-body">
               <!-- User row -->
               <div class="feed-card-user-row">
-                <div class="feed-card-avatar">{{ displayName(item.user_id)[0].toUpperCase() }}</div>
+                <RouterLink :to="`/u/${item.user_id}`" class="feed-card-avatar" :aria-label="displayName(item.user_id)" style="text-decoration:none">{{ displayName(item.user_id)[0].toUpperCase() }}</RouterLink>
                 <div class="feed-card-user-info">
-                  <span class="feed-card-username">{{ displayName(item.user_id) }}</span>
+                  <RouterLink :to="`/u/${item.user_id}`" class="feed-card-username" style="text-decoration:none">{{ displayName(item.user_id) }}</RouterLink>
                   <span class="feed-card-time">{{ relativeTime(item.created_at) }}</span>
                 </div>
                 <div v-if="item.rating" class="feed-card-rating">
@@ -120,7 +122,7 @@
               <div v-if="flavorTags(item).length" class="feed-card-tags">
                 <span v-for="tag in flavorTags(item)" :key="tag" class="feed-card-tag">{{ tag }}</span>
               </div>
-              <button type="button" class="feed-save-btn" :disabled="savedKeys.has(saveKey(item))" @click="saveToWishlist(item)">
+              <button type="button" class="feed-save-btn" :disabled="savedKeys.has(saveKey(item))" :aria-label="`${t.addToMyWishlist}: ${item.whisky_name || ''}`" @click="saveToWishlist(item)">
                 {{ savedKeys.has(saveKey(item)) ? t.added : t.addToMyWishlist }}
               </button>
             </div>
@@ -149,7 +151,7 @@ import { subsOpen } from '../composables/usePanels.js'
 import { track } from '../lib/analytics.js'
 import { ATTRS, DEFAULTS } from '../lib/constants.js'
 
-const { feedItems, feedLoading, feedError, displayNames, loadFeed } = useFeed()
+const { feedItems, feedLoading, feedError, feedPartialError, displayNames, loadFeed } = useFeed()
 const { t, locale } = useI18n()
 const { insertWhisky, whiskies } = useWhiskies()
 const { toast } = useToast()
@@ -748,5 +750,20 @@ onMounted(loadFeed)
   font-size:0.75rem;
   color: var(--info);
   letter-spacing: 0.04em;
+}
+
+.feed-partial-warning {
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: 0.5px solid var(--border-hi);
+  background: var(--danger-soft);
+  color: var(--danger);
+  font-size: 0.78rem;
+}
+
+@media (pointer: coarse) {
+  .feed-editorial-link { display: inline-block; min-height: 40px; }
+  .feed-refresh-btn, .feed-lane-btn { min-height: 40px; }
 }
 </style>

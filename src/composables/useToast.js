@@ -15,7 +15,7 @@ export function useToast() {
     toastMsg.value = msg
     toastVisible.value = true
     clearTimeout(toastTimer)
-    toastTimer = setTimeout(() => { toastVisible.value = false }, 2400)
+    toastTimer = setTimeout(() => { toastVisible.value = false }, 4000)
   }
 
   function dismissActionToast(id) {
@@ -24,12 +24,27 @@ export function useToast() {
     actionToasts.value = actionToasts.value.filter((t) => t.id !== id)
   }
 
+  function armActionTimer(id, duration) {
+    clearTimeout(actionTimers.get(id))
+    actionTimers.set(id, setTimeout(() => dismissActionToast(id), duration))
+  }
+
+  // Hover/focus pauses the countdown so keyboard users can actually reach
+  // the action button (usually at the end of the tab order) before it fires.
+  function pauseActionToast(id) {
+    clearTimeout(actionTimers.get(id))
+    actionTimers.delete(id)
+  }
+  function resumeActionToast(id, duration = 7000) {
+    if (actionToasts.value.some((t) => t.id === id)) armActionTimer(id, duration)
+  }
+
   function toastAction(msg, { actionLabel = '', onAction = null, duration = 7000 } = {}) {
     const id = ++actionSeq
-    actionToasts.value = [...actionToasts.value.slice(-2), { id, msg, actionLabel, onAction }]
-    actionTimers.set(id, setTimeout(() => dismissActionToast(id), duration))
+    actionToasts.value = [...actionToasts.value.slice(-2), { id, msg, actionLabel, onAction, duration }]
+    armActionTimer(id, duration)
     return { id, runAction: () => { dismissActionToast(id); onAction?.() }, dismiss: () => dismissActionToast(id) }
   }
 
-  return { toast, toastMsg, toastVisible, actionToasts, toastAction, dismissActionToast }
+  return { toast, toastMsg, toastVisible, actionToasts, toastAction, dismissActionToast, pauseActionToast, resumeActionToast }
 }

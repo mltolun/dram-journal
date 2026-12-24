@@ -11,9 +11,12 @@
           :placeholder="t.searchPlaceholder"
           v-model="searchQuery"
           :aria-label="t.searchPlaceholder"
+          aria-keyshortcuts="/"
           autocomplete="off"
           spellcheck="false"
         />
+        <button v-if="searchQuery" type="button" class="toolbar-search-clear" @click="searchQuery = ''" :aria-label="t.clearSearchFilters"><XIcon :size="13" aria-hidden="true" /></button>
+        <kbd v-else class="toolbar-search-kbd" aria-hidden="true">/</kbd>
       </div>
 
       <!-- Right: selected badge + Compare + Filters -->
@@ -47,7 +50,7 @@
         ><SlidersHorizontalIcon :size="14" aria-hidden="true" /> <span class="btn-label">{{ t.filters }}</span><span v-if="filterCount > 0" class="filter-count">{{ filterCount }}</span></button>
 
         <!-- Add Entry dropdown (desktop only, not in Feed — nothing to add there) -->
-        <div v-if="activeList !== 'feed' && activeList !== 'stats'" class="add-entry-wrap" ref="addWrap">
+        <div v-if="activeList !== 'feed' && activeList !== 'stats'" class="add-entry-wrap" ref="addWrap" @focusout="onAddFocusOut">
           <button
             class="btn-t btn-primary btn-add-desktop"
             ref="addBtn"
@@ -151,6 +154,10 @@ function onClickOutside(e) {
   if (addWrap.value && !addWrap.value.contains(e.target)) addOpen.value = false
 }
 
+function onAddFocusOut(e) {
+  if (addOpen.value && addWrap.value && e.relatedTarget && !addWrap.value.contains(e.relatedTarget)) addOpen.value = false
+}
+
 onMounted(() => document.addEventListener('click', onClickOutside))
 onBeforeUnmount(() => document.removeEventListener('click', onClickOutside))
 </script>
@@ -204,15 +211,43 @@ onBeforeUnmount(() => document.removeEventListener('click', onClickOutside))
   color: var(--text-primary);
   font-family: 'Inter', sans-serif;
   font-size: 0.8rem;
-  padding: 7px 11px 7px 32px;
+  padding: 7px 34px 7px 32px;
   outline: none;
   transition: border-color 0.18s, box-shadow 0.18s;
   min-width: 0;
 }
 .toolbar-search-input:focus {
   border-color: var(--amber);
-  box-shadow: 0 0 0 3px rgba(200, 130, 42, 0.1);
+  box-shadow: 0 0 0 3px rgba(200, 130, 42, 0.35);
 }
+.toolbar-search-clear {
+  position: absolute;
+  right: 4px;
+  width: 32px;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: none;
+  border: none;
+  border-radius: 6px;
+  color: var(--peat-light);
+  cursor: pointer;
+}
+.toolbar-search-clear:hover { color: var(--text-primary); }
+@media (pointer: coarse) { .toolbar-search-clear { width: 40px; height: 40px; } }
+.toolbar-search-kbd {
+  position: absolute;
+  right: 10px;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.7rem;
+  color: var(--peat-light);
+  border: 0.5px solid var(--border-hi);
+  border-radius: 4px;
+  padding: 1px 6px;
+  pointer-events: none;
+}
+@media (max-width: 768px) { .toolbar-search-kbd { display: none; } }
 .toolbar-search-input::placeholder { color: var(--peat-light); opacity: 0.8; }
 .toolbar-search-input::-webkit-search-cancel-button { display: none; }
 

@@ -177,7 +177,7 @@
           {{ t.publicProfile }}
         </label>
         <p class="public-profile-hint">{{ t.publicProfileHint }}</p>
-        <button v-if="publicProfile" type="button" class="badge-share-btn" @click="copyProfileLink">{{ t.shareBadge }}</button>
+        <button v-if="publicProfile" type="button" class="badge-share-btn" @click="copyProfileLink">{{ t.shareProfile }}</button>
       </div>
 
       <div class="stats-footer">{{ t.statsFooter }}</div>
@@ -237,21 +237,35 @@ async function togglePublicProfile(e) {
   } catch (err) {
     console.error('public profile toggle failed:', err)
     e.target.checked = !on
+    toast('⚠ ' + t.value.actionFailed)
   }
 }
-function copyProfileLink() {
+async function copyProfileLink() {
   const url = `${location.origin}/u/${currentUser.value?.id}`
-  navigator.clipboard?.writeText(url).then(() => toast(t.value.linkCopied)).catch(() => {})
+  try {
+    if (!navigator.clipboard?.writeText) throw new Error('clipboard unavailable')
+    await navigator.clipboard.writeText(url)
+    toast(t.value.linkCopied)
+  } catch (err) {
+    console.error('copy profile link failed:', err)
+    toast('⚠ ' + t.value.linkCopyFailed)
+  }
 }
 
 async function shareBadge(b) {
   const text = t.value.badgeSharedText?.(t.value.badges[b.id]?.name ?? b.name) || b.name
   const url = `${location.origin}/app`
+  if (navigator.share) {
+    try { await navigator.share({ title: 'The Dram Journal', text, url }); return }
+    catch (err) { if (err?.name === 'AbortError') return }
+  }
   try {
-    if (navigator.share) { await navigator.share({ title: 'The Dram Journal', text, url }); return }
-    throw new Error('no web share')
-  } catch {
-    try { await navigator.clipboard.writeText(`${text} ${url}`); toast(t.value.linkCopied) } catch {}
+    if (!navigator.clipboard?.writeText) throw new Error('clipboard unavailable')
+    await navigator.clipboard.writeText(`${text} ${url}`)
+    toast(t.value.linkCopied)
+  } catch (err) {
+    console.error('badge share failed:', err)
+    toast('⚠ ' + t.value.linkCopyFailed)
   }
 }
 
@@ -293,6 +307,10 @@ function continentLabel(continent) {
   display: flex;
   flex-direction: column;
   overflow: hidden;
+}
+@media (pointer: coarse) {
+  .badge-share-btn { min-height: 40px; }
+  .passport-country-btn { min-height: 40px; padding: 6px 4px; }
 }
 
 .stats-panel {

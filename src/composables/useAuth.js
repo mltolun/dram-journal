@@ -3,6 +3,9 @@ import { ref } from 'vue'
 import { sb } from '../lib/supabase.js'
 import { useI18n, detectLocale } from './useI18n.js'
 import { appUrl } from '../lib/links.js'
+import { withTimeout } from '../lib/withTimeout.js'
+import { guestClear } from '../lib/guestWishlist.js'
+import { clearPendingImport } from '../lib/pendingImport.js'
 
 export const currentUser = ref(null)
 
@@ -32,7 +35,7 @@ async function syncLocaleFromUser(user) {
 
 export function useAuth() {
   async function signIn(email, password) {
-    const { data, error } = await sb.auth.signInWithPassword({ email, password })
+    const { data, error } = await withTimeout(sb.auth.signInWithPassword({ email: String(email || '').trim(), password }))
     if (error) throw error
     currentUser.value = data.user
     syncTimezoneFromUser(data.user)
@@ -42,10 +45,10 @@ export function useAuth() {
 
   async function signUp(email, password) {
     // Send the confirmation link straight into the app, not the landing page.
-    const { data, error } = await sb.auth.signUp({
-      email, password,
+    const { data, error } = await withTimeout(sb.auth.signUp({
+      email: String(email || '').trim(), password,
       options: { emailRedirectTo: appUrl('app') },
-    })
+    }))
     if (error) throw error
     if (data.user && data.session) {
       currentUser.value = data.user
@@ -60,39 +63,45 @@ export function useAuth() {
   }
 
   async function resendConfirmation(email) {
-    const { error } = await sb.auth.resend({
-      type: 'signup', email,
+    const { error } = await withTimeout(sb.auth.resend({
+      type: 'signup', email: String(email || '').trim(),
       options: { emailRedirectTo: appUrl('app') },
-    })
+    }))
     if (error) throw error
   }
 
   async function signOut() {
     await sb.auth.signOut()
     currentUser.value = null
-    // Don't leave private tasting drafts behind on a shared device.
+    // Don't leave private tasting drafts, a guest wishlist, or a pending
+    // share import behind on a shared device for the next account.
     storage.removeByPrefix('dram-draft-')
+    guestClear()
+    clearPendingImport()
   }
 
   async function forgotPassword(email) {
-    const { error } = await sb.auth.resetPasswordForEmail(email, {
+    const { error } = await withTimeout(sb.auth.resetPasswordForEmail(String(email || '').trim(), {
       redirectTo: appUrl('?recovery=1'),
-    })
-    if (error) throw error
-  }
-
-  async function resendConfirmation(email) {
-    const { error } = await sb.auth.resend({ type: 'signup', email })
+    }))
     if (error) throw error
   }
 
   async function updatePassword(password) {
-    const { error } = await sb.auth.updateUser({ password })
+    const { error } = await withTimeout(sb.auth.updateUser({ password }))
     if (error) throw error
   }
 
   async function getSession() {
-    const { data: { session } } = await sb.auth.getSession()
+    let session = null
+    try {
+      const result = await withTimeout(sb.auth.getSession(), 15000)
+      session = result.data?.session ?? null
+      if (result.error) console.error('getSession failed:', result.error.message)
+    } catch (e) {
+      console.error('getSession failed:', e.message)
+      return null
+    }
     if (session) {
       currentUser.value = session.user
       syncTimezoneFromUser(session.user)

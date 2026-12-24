@@ -1,5 +1,6 @@
 <template>
   <div v-if="loading" class="share-error" role="status">
+    <div class="share-loading-brand">The <span>Dram</span> Journal</div>
     <div class="share-error-icon"><GlassWaterIcon :size="36" /></div>
     <div class="share-error-txt">{{ t.loading }}</div>
   </div>
@@ -108,6 +109,7 @@ import { guestAdd, guestHas } from '../lib/guestWishlist.js'
 import { track } from '../lib/analytics.js'
 import { setPendingImport } from '../lib/pendingImport.js'
 import { detectLocale } from '../composables/useI18n.js'
+import { withTimeout } from '../lib/withTimeout.js'
 const route = useRoute()
 const router = useRouter()
 const { getSession } = useAuth()
@@ -138,14 +140,20 @@ const details = computed(() => [
 
 onMounted(async () => {
   detectLocale()   // first-time visitors arrive here, not on the landing page
-  const session = await getSession()
-  // The duplicate check needs the visitor's own collection; don't block the page on it.
-  if (session) loadWhiskies().then(checkDuplicate).catch(() => {})
-  await load()
+  // The public share must not wait on auth/session restore: start the RPC
+  // right away and let session/collection loads settle in parallel.
+  load()
+  try {
+    const session = await getSession()
+    if (session) loadWhiskies().then(checkDuplicate).catch(() => {})
+  } catch (e) {
+    console.error('ShareView session restore failed:', e)
+  }
 })
 
 function rememberShare() {
-  setPendingImport('share', route.params.id)
+  const stored = setPendingImport('share', route.params.id)
+  if (stored === false) toast('⚠ ' + t.value.guestSaveFailed)
 }
 
 async function load() {
@@ -153,7 +161,8 @@ async function load() {
   loadError.value = false
   try {
     // SECURITY DEFINER RPC: returns one share by id (owner ids stripped).
-    const { data, error } = await sb.rpc('get_shared_whisky', { p_share_id: String(route.params.id) })
+    // The timeout turns a hung request into the retryable error state.
+    const { data, error } = await withTimeout(sb.rpc('get_shared_whisky', { p_share_id: String(route.params.id) }), 15000)
     if (error) throw error
     whisky.value = sanitizePhoto(data ?? null)
     if (whisky.value) guestSaved.value = guestHas(whisky.value.name, whisky.value.distillery || '')
@@ -179,7 +188,8 @@ function checkDuplicate() {
 
 function guestSaveDram() {
   if (!whisky.value || guestSaved.value) return
-  guestAdd(pickImportFields(whisky.value))
+  const stored = guestAdd(pickImportFields(whisky.value))
+  if (stored === false) { toast('⚠ ' + t.value.guestSaveFailed); return }
   guestSaved.value = true
   track('guest_saved', { via: 'dram' })
   toast(t.value.guestSaved)
@@ -196,7 +206,12 @@ async function doImport() {
     router.push({ path: '/app', query: { list: 'wishlist' } })
   } catch (e) {
     console.error('ShareView import failed:', e)
-    toast(t.value.importFailed)
+    if (e?.code === 'already-exists') {
+      alreadyHave.value = true
+      toast(e?.message || t.value.alreadyInCollection)
+    } else {
+      toast(t.value.importFailed)
+    }
   } finally {
     importing.value = false
   }
@@ -376,6 +391,9 @@ async function doImport() {
   font-family: 'JetBrains Mono', monospace;
   font-size: 0.8rem;
   padding: 10px;
+  min-height: 40px;
+  display: inline-flex;
+  align-items: center;
   color: var(--amber-light);
   margin-top: 0.5rem;
 }

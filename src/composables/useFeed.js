@@ -8,6 +8,9 @@ import { displayNameFromEmail } from '../lib/tasteMatches.js'
 export const feedItems    = ref([])
 export const feedLoading  = ref(false)
 export const feedError    = ref(false)
+// True when one feed source failed but the rest loaded: the list is shown
+// with a visible warning instead of looking complete.
+export const feedPartialError = ref(false)
 export const displayNames = ref(new Map()) // userId → display name
 
 export function useFeed() {
@@ -17,6 +20,7 @@ export function useFeed() {
 
     feedLoading.value = true
     feedError.value = false
+    feedPartialError.value = false
     try {
       // Always refresh the social graph before reading it: the feed used to be
       // read before follows finished loading (and the import it used did not exist).
@@ -61,7 +65,10 @@ export function useFeed() {
        ])
 
        if (dramRes.error) throw dramRes.error
-       if (activityRes.error) console.warn('[feed] activity error:', activityRes.error.message)
+       if (activityRes.error) {
+         console.warn('[feed] activity error:', activityRes.error.message)
+         feedPartialError.value = true
+       }
 
        socialItems = buildSocialItems({
          dramLogs: dramRes.data || [],
@@ -78,7 +85,7 @@ export function useFeed() {
             .from('catalogue')
             .select('name, photo_url, nose, palate, dulzor, ahumado, cuerpo, frutado, especiado')
             .in('name', names)
-          if (cError) console.warn('[feed] catalogue lookup failed:', cError.message)
+          if (cError) { console.warn('[feed] catalogue lookup failed:', cError.message); feedPartialError.value = true }
           for (const c of (cData || [])) {
             photoMap.set(c.name, {
               photo_url: c.photo_url || null,
@@ -116,7 +123,10 @@ export function useFeed() {
         .order('published_at', { ascending: false })
         .limit(30)
 
-      if (editorialError) console.warn('[feed] editorial error:', editorialError?.message)
+      if (editorialError) {
+        console.warn('[feed] editorial error:', editorialError?.message)
+        feedPartialError.value = true
+      }
 
       const editorialItems = (editorialData || []).map(item => ({
         ...item,

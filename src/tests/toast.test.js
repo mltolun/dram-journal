@@ -18,12 +18,12 @@ describe('useToast', () => {
     expect(toastVisible.value).toBe(true)
   })
 
-  it('hides the toast after 2400ms', async () => {
+  it('hides the toast after 4000ms', async () => {
     const { useToast } = await import('../composables/useToast.js')
     const { toast, toastVisible } = useToast()
     toast('Hello')
     expect(toastVisible.value).toBe(true)
-    vi.advanceTimersByTime(2400)
+    vi.advanceTimersByTime(4000)
     expect(toastVisible.value).toBe(false)
   })
 
@@ -34,10 +34,10 @@ describe('useToast', () => {
     vi.advanceTimersByTime(1000)
     toast('Second')
     expect(toastMsg.value).toBe('Second')
-    // Should not have been hidden at 2400ms from first call
-    vi.advanceTimersByTime(1400)
+    // Should not have been hidden at 4000ms from first call
+    vi.advanceTimersByTime(3000)
     expect(toastVisible.value).toBe(true)
-    // Should hide 2400ms from second call
+    // Should hide 4000ms from second call
     vi.advanceTimersByTime(1000)
     expect(toastVisible.value).toBe(false)
   })

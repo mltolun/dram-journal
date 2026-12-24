@@ -1,9 +1,9 @@
 <template>
-  <div class="modal-backdrop open" ref="rootEl" role="dialog" aria-modal="true" :aria-label="t.sharePromptTitle" @click.self="$emit('close')">
+  <div class="modal-backdrop open" ref="rootEl" role="dialog" aria-modal="true" :aria-label="t.sharePromptTitle" @click.self="close">
     <div class="modal modal--xs">
       <div class="modal-header">
         <div class="modal-title">{{ t.sharePromptTitle }}</div>
-        <button class="modal-close" :aria-label="t.close" @click="$emit('close')"><XIcon :size="14" aria-hidden="true" /></button>
+        <button class="modal-close" :aria-label="t.close" @click="close"><XIcon :size="14" aria-hidden="true" /></button>
       </div>
 
       <div class="prompt-body">
@@ -53,19 +53,28 @@ const emit = defineEmits(['share', 'close'])
 
 const { t } = useI18n()
 const rootEl = ref(null)
-useDialog(rootEl, { onClose: () => emit('close') })
 
 const dontAsk = ref(storage.get('dj_no_share_prompt') === '1')
 
-function dismiss() {
+function persistPref() {
   if (dontAsk.value) storage.set('dj_no_share_prompt', '1')
+}
+
+// Every way out (X, backdrop, Escape, "Not now") must honour the checkbox.
+function close() {
+  persistPref()
   emit('close')
+}
+function dismiss() {
+  close()
 }
 
 function share() {
-  if (dontAsk.value) storage.set('dj_no_share_prompt', '1')
+  persistPref()
   emit('share')
 }
+
+useDialog(rootEl, { onClose: close })
 </script>
 
 <style scoped>

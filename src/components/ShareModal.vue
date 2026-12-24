@@ -7,28 +7,28 @@
       </div>
 
       <!-- Tabs -->
-      <div class="share-tabs" role="tablist" :aria-label="t.shareThisDram">
-        <button class="share-tab" :class="{ active: tab === 'link' }" role="tab" :aria-selected="tab === 'link'" @click="setTab('link')">
+      <div class="share-tabs" role="tablist" :aria-label="t.shareThisDram" @keydown="onTabKeydown">
+        <button id="share-tab-link" class="share-tab" :class="{ active: tab === 'link' }" role="tab" :tabindex="tab === 'link' ? 0 : -1" aria-controls="share-panel-link" :aria-selected="tab === 'link'" @click="setTab('link')">
           <LinkIcon :size="12" aria-hidden="true" /> {{ t.shareLinkTab }}
         </button>
-        <button class="share-tab" :class="{ active: tab === 'send' }" role="tab" :aria-selected="tab === 'send'" @click="setTab('send')">
+        <button id="share-tab-send" class="share-tab" :class="{ active: tab === 'send' }" role="tab" :tabindex="tab === 'send' ? 0 : -1" aria-controls="share-panel-send" :aria-selected="tab === 'send'" @click="setTab('send')">
           <SendIcon :size="12" aria-hidden="true" /> {{ t.sendToFriendTab }}
           <span v-if="myFollowers.length" class="tab-count">{{ myFollowers.length }}</span>
         </button>
       </div>
 
       <!-- Link tab -->
-      <div v-if="tab === 'link'" class="tab-body" role="tabpanel">
+      <div v-if="tab === 'link'" id="share-panel-link" class="tab-body" role="tabpanel" aria-labelledby="share-tab-link">
         <p class="share-desc">{{ t.shareDescription }}</p>
         <div class="share-link-box">
           <input ref="linkInput" type="text" :value="shareUrl" readonly :aria-label="t.shareLinkTab" @focus="$event.target.select()">
-          <button @click="copy">{{ t.copy }}</button>
+          <button type="button" :disabled="!shareUrl" :aria-busy="!shareUrl" @click="copy">{{ t.copy }}</button>
         </div>
-        <div class="share-tip">{{ tip }}</div>
+        <div class="share-tip" role="status">{{ tip }}</div>
       </div>
 
       <!-- Send to friend tab -->
-      <div v-else class="tab-body" role="tabpanel">
+      <div v-else id="share-panel-send" class="tab-body" role="tabpanel" aria-labelledby="share-tab-send">
         <p class="share-desc">
           {{ t.sendIntroPrefix }} <strong>{{ whisky.name }}</strong> {{ t.sendIntroSuffix }}
         </p>
@@ -90,6 +90,7 @@
                 :disabled="sendingTo !== null || sentTo.has(sub.follower_id)"
                 @click="toggleRecipient(sub)"
                 :aria-label="sub.follower_email"
+                :aria-pressed="selectedRecipientIds.has(sub.follower_id) || sentTo.has(sub.follower_id)"
                 :title="sub.follower_email"
               >
                 <div class="chip-avatar" :style="{ background: avatarBg(sub.follower_email), color: avatarFg(sub.follower_email) }">
@@ -127,6 +128,7 @@
               class="follower-row"
               :class="{ selected: selectedRecipientIds.has(sub.follower_id), sent: sentTo.has(sub.follower_id), sending: sendingTo !== null }"
               :disabled="sendingTo !== null || sentTo.has(sub.follower_id)"
+              :aria-pressed="selectedRecipientIds.has(sub.follower_id) || sentTo.has(sub.follower_id)"
               @click="toggleRecipient(sub)"
             >
               <div class="follower-avatar" :style="{ background: avatarBg(sub.follower_email), color: avatarFg(sub.follower_email) }">
@@ -279,16 +281,15 @@ const selectedRecipients = computed(() =>
 const selectedCount = computed(() => selectedRecipients.value.length)
 
 const selectedSummary = computed(() => {
-  if (!selectedCount.value) return 'Choose one or more friends'
-  if (selectedCount.value === 1) return `1 friend selected`
-  return `${selectedCount.value} friends selected`
+  if (!selectedCount.value) return t.value.chooseFriendsPlural
+  return t.value.friendsSelectedCount(selectedCount.value)
 })
 
 const hiddenFieldsLabel = computed(() => {
   const hidden = []
-  if (!includePhoto.value) hidden.push('photo')
-  if (!includeRating.value) hidden.push('rating')
-  if (!includeNotes.value) hidden.push('notes')
+  if (!includePhoto.value) hidden.push(t.value.photo)
+  if (!includeRating.value) hidden.push(t.value.rating)
+  if (!includeNotes.value) hidden.push(t.value.personalNotes)
   return hidden.join(', ')
 })
 
@@ -386,11 +387,26 @@ function setTab(next) {
   if (next === 'link') ensureShareUrl()
 }
 
+function onTabKeydown(e) {
+  if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return
+  e.preventDefault()
+  const next = (e.key === 'ArrowRight' || e.key === 'End') ? (tab.value === 'link' ? 'send' : 'link')
+    : (tab.value === 'send' ? 'link' : 'send')
+  if (e.key === 'Home') { setTab('link'); document.getElementById('share-tab-link')?.focus(); return }
+  if (e.key === 'End') { setTab('send'); document.getElementById('share-tab-send')?.focus(); return }
+  setTab(next)
+  document.getElementById(`share-tab-${next}`)?.focus()
+}
+
 onMounted(async () => {
   tab.value = props.initialTab || 'link'
   if (tab.value === 'link') ensureShareUrl()
 
-  await loadSubscriptions()
+  try {
+    await loadSubscriptions()
+  } catch (e) {
+    console.error('ShareModal loadSubscriptions failed:', e)
+  }
 
   if (tab.value === 'send') {
     applyPreset('recent')
@@ -500,7 +516,7 @@ async function sendSelected() {
 .share-tab.active { color: var(--amber); border-bottom-color: var(--amber); }
 .tab-count {
   background: var(--amber);
-  color: #fff;
+  color: var(--on-amber);
   font-size:0.75rem;
   border-radius: 999px;
   padding: 1px 5px;
@@ -679,7 +695,7 @@ async function sendSelected() {
   outline: none;
   transition: border-color 0.18s, box-shadow 0.18s;
 }
-.search-input:focus { border-color: var(--amber); box-shadow: 0 0 0 3px rgba(200,130,42,0.1); }
+.search-input:focus { border-color: var(--amber); box-shadow: 0 0 0 3px rgba(200,130,42,0.35); }
 .search-input::placeholder { color: var(--peat-light); opacity: 0.8; }
 .search-input::-webkit-search-cancel-button { display: none; }
 .search-clear {
@@ -694,6 +710,9 @@ async function sendSelected() {
   padding: 2px;
 }
 .search-clear:hover { color: var(--text-primary); }
+@media (pointer: coarse) {
+  .search-clear { min-width: 40px; min-height: 40px; justify-content: center; right: 2px; }
+}
 
 /* ── Friend list ── */
 .follower-list {
@@ -841,7 +860,7 @@ async function sendSelected() {
   transition: border-color 0.15s;
 }
 .share-message::placeholder { color: var(--peat-light); }
-.share-message:focus { border-color: var(--amber); }
+.share-message:focus { border-color: var(--amber); box-shadow: 0 0 0 3px rgba(200,130,42,0.35); }
 
 .btn-send-confirm {
   width: 100%;
@@ -853,7 +872,7 @@ async function sendSelected() {
   background: var(--amber);
   border: none;
   border-radius: 8px;
-  color: #fff;
+  color: var(--on-amber);
   font-family: 'JetBrains Mono', monospace;
   font-size:0.75rem;
   letter-spacing: 0.08em;

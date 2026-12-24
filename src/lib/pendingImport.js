@@ -9,8 +9,12 @@ const TTL_MS = 7 * 24 * 60 * 60 * 1000
 const ID_RE = /^[A-Za-z0-9_-]{1,64}$/
 
 export function setPendingImport(kind, id) {
-  if (!['share', 'wishlist'].includes(kind) || !ID_RE.test(String(id))) return
-  storage.set(KEY, JSON.stringify({ kind, id: String(id), at: Date.now() }))
+  if (!['share', 'wishlist'].includes(kind) || !ID_RE.test(String(id))) return false
+  return storage.set(KEY, JSON.stringify({ kind, id: String(id), at: Date.now() }))
+}
+
+export function clearPendingImport() {
+  storage.remove(KEY)
 }
 
 /** Returns the path of the remembered share (and forgets it), or null. */

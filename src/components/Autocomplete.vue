@@ -5,9 +5,9 @@
       ref="inputEl"
       type="text"
       role="combobox"
-      :aria-expanded="open && results.length > 0"
+      :aria-expanded="open"
       aria-autocomplete="list"
-      :aria-controls="listboxId"
+      :aria-controls="open ? listboxId : undefined"
       :aria-activedescendant="focusIdx >= 0 ? `${listboxId}-opt-${focusIdx}` : undefined"
       :value="modelValue"
       :placeholder="placeholder"
@@ -17,8 +17,9 @@
       @blur="onBlur"
       @keydown="onKey"
     >
-    <div v-if="open && (results.length || searching)" class="ac-dropdown">
+    <div v-if="open && (results.length || searching || searchError)" class="ac-dropdown">
       <div v-if="searching" class="ac-empty" role="status">{{ t.acSearching }}</div>
+      <div v-else-if="searchError" class="ac-empty" role="alert">{{ t.acSearchFailed }}</div>
       <div v-else-if="results.length === 0" class="ac-empty" role="status">{{ t.acNoMatches }}</div>
       <div
         :id="listboxId"
@@ -61,6 +62,7 @@ const open      = ref(false)
 const focusIdx  = ref(-1)
 const results   = ref([])
 const searching = ref(false)
+const searchError = ref(false)
 let   blurTimer   = null
 let   searchTimer = null
 let   searchSeq   = 0  // stale-response guard
@@ -69,21 +71,24 @@ let   searchSeq   = 0  // stale-response guard
 const CATEGORY_COLUMN = {
   distillery: 'distillery',
   origin:     'country',
+  region:     'region',
 }
 
 async function doSearch(q) {
   const col  = CATEGORY_COLUMN[props.category]
   const term = (q || '').trim()
-  if (!col || term.length < 2) { results.value = []; searching.value = false; return }
+  if (!col || term.length < 2) { results.value = []; searching.value = false; searchError.value = false; return }
 
   const seq = ++searchSeq
   searching.value = true
+  searchError.value = false
   try {
     // Cached, server-side DISTINCT with in-flight dedup (see useCatalogue.js).
     const values = await fetchDistinctValues(col, term, 12)
     if (seq === searchSeq) results.value = values
-  } catch {
-    if (seq === searchSeq) results.value = []
+  } catch (e) {
+    console.error('autocomplete search failed:', e)
+    if (seq === searchSeq) { results.value = []; searchError.value = true }
   } finally {
     if (seq === searchSeq) searching.value = false
   }

@@ -1,8 +1,8 @@
 <template>
   <!-- Auth screen -->
   <!-- Session still being read from storage: don't flash the sign-in form at signed-in users -->
-  <div v-if="!currentUser && !sessionChecked" class="auth-screen" role="status">
-    <span class="sr-only">{{ t.loading }}</span>
+  <div v-if="!currentUser && !sessionChecked" class="auth-screen auth-screen--checking" role="status">
+    <span class="auth-checking-label">{{ t.loading }}</span>
   </div>
   <div v-else-if="!currentUser" class="auth-screen">
     <AuthBox :initial-tab="route.query.auth === 'register' ? 'register' : 'login'" />
@@ -69,7 +69,7 @@
       <div class="grid-area">
 
         <!-- ── View-toggle row (journal only) ── -->
-        <div v-if="activeList === 'journal'" class="view-toggle-row">
+        <div v-if="activeList === 'journal' || activeList === 'wishlist'" class="view-toggle-row">
           <button
             class="view-toggle-btn"
             :class="{ active: viewMode === 'gallery' }"
@@ -85,6 +85,7 @@
             :aria-label="t.listView"
           ><ListIcon :size="13" aria-hidden="true" /> {{ t.listView }}</button>
           <button
+            v-if="activeList === 'journal'"
             class="view-toggle-btn"
             :class="{ active: viewMode === 'timeline' }"
             @click="viewMode = 'timeline'"
@@ -121,7 +122,7 @@
                 <Share2Icon :size="14" aria-hidden="true" /> {{ t.shareWishlist }}
               </button>
             </div>
-            <div class="whisky-grid wishlist-grid">
+            <div class="whisky-grid wishlist-grid" :class="{ 'list-view': viewMode === 'list' }">
               <div class="error-grid" v-if="loadError" role="alert">
                 <div class="error-text">{{ t.loadFailed }}</div>
                 <button class="btn-retry" @click="reload">{{ t.tryAgain }}</button>
@@ -130,6 +131,7 @@
                 <div class="empty-start-icon"><SparklesIcon :size="30" aria-hidden="true" /></div>
                 <template v-if="searchQuery.trim()">
                   <div class="empty-start-text">{{ t.noSearchMatches }}</div>
+                  <button type="button" class="btn-t btn-outline" @click="searchQuery = ''">{{ t.clearSearchFilters }}</button>
                 </template>
                 <template v-else>
                   <div class="empty-start-title">{{ t.emptyWishlistTitle }}</div>
@@ -151,6 +153,7 @@
                 :whisky="w"
                 :selected="false"
                 :select-color="null"
+                :compact="viewMode === 'list'"
                 @view="openViewModal"
                 @delete="doDelete(w)"
                 @share="openShareModal(w)"
@@ -271,14 +274,16 @@
     <div v-if="showFab" class="fab-wrap" ref="fabWrap">
       <button
         class="fab"
-        @click.stop="fabOpen = !fabOpen"
+        ref="fabBtn"
+        @click.stop="toggleFab"
         :aria-label="t.logNewDram"
         :aria-expanded="fabOpen"
+        aria-haspopup="menu"
       >
         <PlusIcon :size="22" aria-hidden="true" />
       </button>
       <transition name="fab-menu">
-        <div v-if="fabOpen" class="fab-menu" role="menu">
+        <div v-if="fabOpen" class="fab-menu" role="menu" @keydown="onFabMenuKeydown" @focusout="onFabFocusOut">
           <button class="fab-menu-item" @click.stop="chooseFab('add')" role="menuitem">
             <SearchIcon :size="14" aria-hidden="true" />
             <span class="fab-menu-label">{{ t.searchCatalogue }}<span v-if="fabLastPath === 'catalogue'" class="last-used-tag">{{ t.lastUsed }}</span></span>
@@ -363,7 +368,7 @@ import { usePhoto } from '../composables/usePhoto.js'
 import { useToast } from '../composables/useToast.js'
 import { useConfirm } from '../composables/useConfirm.js'
 import { track } from '../lib/analytics.js'
-import { guestItems, guestClear } from '../lib/guestWishlist.js'
+import { guestItems, guestClear, guestReplace } from '../lib/guestWishlist.js'
 import { useI18n, detectLocale } from '../composables/useI18n.js'
 import { searchQuery } from '../composables/useSearch.js'
 import { COLOR_HEX } from '../lib/constants.js'
@@ -410,7 +415,7 @@ const EmailPrefsPanel      = defineAsyncComponent(() => import('../components/Em
 const { getSession } = useAuth()
  const { loadWhiskies, whiskies, syncStatus, loadError, deleteWhisky, insertWhisky, moveToJournal, moveToTrash, restoreFromTrash } = useWhiskies()
 const { deletePhoto } = usePhoto()
-const { toast, toastAction } = useToast()
+const { toast, toastAction, actionToasts } = useToast()
 const { confirmAction } = useConfirm()
 const { discoveryMode } = useTasteMatches()
 const { t } = useI18n()
@@ -460,7 +465,27 @@ const sessionChecked = ref(false)
 // FAB
 const fabOpen = ref(false)
 const fabWrap = ref(null)
-const showFab = computed(() => activeList.value !== 'feed' && activeList.value !== 'stats')
+const fabBtn = ref(null)
+async function toggleFab() {
+  fabOpen.value = !fabOpen.value
+  if (fabOpen.value) {
+    await nextTick()
+    fabWrap.value?.querySelector('.fab-menu-item')?.focus()
+  }
+}
+function onFabMenuKeydown(e) {
+  if (e.key === 'Escape') {
+    e.preventDefault()
+    fabOpen.value = false
+    fabBtn.value?.focus()
+  }
+}
+function onFabFocusOut(e) {
+  if (fabOpen.value && e.relatedTarget && !fabWrap.value?.contains(e.relatedTarget)) fabOpen.value = false
+}
+// Hide on feed/stats, while a compare selection bar is up, and while an
+// actionable toast (e.g. Undo) occupies the same bottom corner on mobile.
+const showFab = computed(() => activeList.value !== 'feed' && activeList.value !== 'stats' && selected.value.length === 0 && actionToasts.value.length === 0)
 
 const fabLastPath = ref(storage.get('dj_add_path') || '')
 function chooseFab(action) {
@@ -536,7 +561,17 @@ watch(() => route.query, (q) => {
   if (q.tab && VALID_TABS.includes(q.tab)) activeList.value = q.tab
   if (q.view && VALID_VIEWS.includes(q.view)) viewMode.value = q.view
   if (typeof q.q === 'string') searchQuery.value = q.q
-  if (typeof q.country === 'string') filterCountry.value = q.country
+  // A deep link that sets a filter (e.g. Stats → country pushes only
+  // {tab, country}) must clear the downstream filters it omits — otherwise
+  // stale refs survive and the sync watcher writes them straight back,
+  // making the jump look broken.
+  if (typeof q.country === 'string') {
+    filterCountry.value = q.country
+    if (typeof q.region !== 'string') filterRegion.value = ''
+    if (typeof q.distillery !== 'string') filterDistillery.value = ''
+    if (typeof q.age !== 'string') filterAge.value = ''
+    if (typeof q.q !== 'string') searchQuery.value = ''
+  }
   if (typeof q.region === 'string') filterRegion.value = q.region
   if (typeof q.distillery === 'string') filterDistillery.value = q.distillery
   if (typeof q.age === 'string') filterAge.value = q.age
@@ -627,7 +662,11 @@ const availableDistilleries = computed(() =>
 )
 const availableAges = computed(() => {
   const ages = new Set()
-  journal.value.forEach(w => {
+  // Cascade with country/region/distillery so offered ages can actually match.
+  const pool = filterDistillery.value
+    ? afterCountryAndRegion.value.filter(w => w.distillery === filterDistillery.value)
+    : afterCountryAndRegion.value
+  pool.forEach(w => {
     const a = parseAge(w.age)
     ages.add(a !== null ? String(a) : 'NAS')
   })
@@ -705,18 +744,20 @@ const filteredJournal = computed(() => {
         _whisky: whisky || (log.whisky_id ? { id: log.whisky_id, name: log.whisky_name } : null)
       }
     })
+    // Respect the sort-direction toggle: newest first by default, oldest
+    // first when ascending — otherwise the control silently does nothing here.
+    .sort((a, b) => (sortDir.value === 'asc' ? 1 : -1) * (new Date(a.date || 0).getTime() - new Date(b.date || 0).getTime()))
   })
 
+  // Filters only — sort is a separate control and must not inflate the count
+  // or be silently reset by "clear filters".
   const activeFilterCount = computed(() =>
     [filterCountry, filterRegion, filterDistillery, filterAge]
-      .filter(f => f.value !== '').length +
-    (sortBy.value !== 'date' || sortDir.value !== 'desc' ? 1 : 0)
+      .filter(f => f.value !== '').length
   )
 
 function clearFilters() {
   filterCountry.value = filterRegion.value = filterDistillery.value = filterAge.value = ''
-  sortBy.value = 'date'
-  sortDir.value = 'desc'
 }
 
 const filteredWishlist = computed(() => {
@@ -753,11 +794,25 @@ async function doInitUserData() {
   const guest = guestItems()
   if (guest.length && currentUser.value) {
     let ok = 0
-    for (const [i, fields] of guest.entries()) {
-      try { await insertWhisky({ id: Date.now() + i, ...fields, list: 'wishlist' }); ok++ } catch {}
+    const failedItems = []
+    for (const [i, item] of guest.entries()) {
+      const { _savedAt, ...fields } = item
+      try { await insertWhisky({ id: Date.now() + i, ...fields, list: 'wishlist' }); ok++ }
+      catch (e) {
+        // Duplicates are done; anything else stays on the device for a retry
+        // instead of being silently cleared with the successes.
+        if (e?.code !== 'already-exists') failedItems.push(item)
+      }
     }
-    guestClear()
-    if (ok > 0) { toast(t.value.guestImported(ok)); track('guest_imported', { count: ok }) }
+    if (failedItems.length) guestReplace(failedItems)
+    else guestClear()
+    if (ok > 0) track('guest_imported', { count: ok })
+    if (failedItems.length) {
+      // Failure notice wins over the plain success message (it includes ok count).
+      toast(t.value.guestImportPartial(ok, failedItems.length))
+    } else if (ok > 0) {
+      toast(t.value.guestImported(ok))
+    }
   }
   const wid = route.query.whisky
   if (wid) {
@@ -864,6 +919,8 @@ function setActiveList(list) {
 // "/" focuses search from anywhere (unless already typing somewhere).
 function onGlobalKeydown(e) {
   if (e.key !== '/' || e.metaKey || e.ctrlKey || e.altKey) return
+  // Never steal focus into the toolbar from inside an open dialog.
+  if (document.querySelector('[role="dialog"][aria-modal="true"], .modal-backdrop')) return
   const tag = document.activeElement?.tagName
   if (['INPUT', 'TEXTAREA', 'SELECT'].includes(tag) || document.activeElement?.isContentEditable) return
   const input = document.querySelector('.toolbar-search-input')
@@ -1040,7 +1097,12 @@ function onLogExisting(w) {
 function onScanSaved(w) {
   toast(t.value.whiskyAdded(w.name))
   if ((w.list || activeList.value) === 'journal' && storage.get('dj_no_share_prompt') !== '1') {
-    sharePromptWhisky.value = w
+    // Same lifetime cap as the catalogue path — scan saves must not nag forever.
+    const shown = parseInt(storage.get('dj_share_prompts_shown') || '0', 10) || 0
+    if (shown < 3) {
+      storage.set('dj_share_prompts_shown', String(shown + 1))
+      sharePromptWhisky.value = w
+    }
   }
   armTasteReveal(w)
 }
@@ -1075,6 +1137,8 @@ function onSaved(w) {
   padding: 16px 0;
 }
 .auth-screen > :deep(.auth-box) { margin: auto; }
+.auth-screen--checking { align-items: center; justify-content: center; }
+.auth-checking-label { color: var(--peat-light); font-size: 0.8rem; letter-spacing: 0.12em; text-transform: uppercase; }
 
 /* ── First-run / empty states ── */
 .empty-start { padding: 3rem 1rem; gap: 0.6rem; }
@@ -1221,6 +1285,12 @@ function onSaved(w) {
   transition: all 0.15s;
 }
 .btn-clear-filters:hover { background: rgba(200,130,42,0.1); color: var(--amber); }
+@media (pointer: coarse) {
+  .filter-select { min-height: 40px; padding: 8px 10px; }
+  .btn-sort-dir { width: 40px; height: 40px; }
+  .btn-clear-filters { min-height: 40px; }
+  .taste-nudge-dismiss { min-width: 40px; min-height: 40px; }
+}
 
 /* ── Trash divider ── */
 .trash-divider {
@@ -1251,6 +1321,7 @@ function onSaved(w) {
 .wishlist-grid {
   grid-template-columns: repeat(3, minmax(0, 255px)) !important;
 }
+.wishlist-grid.list-view { grid-template-columns: 1fr !important; }
 .recs-col {
   position: sticky;
   top: 70px;
@@ -1401,8 +1472,9 @@ function onSaved(w) {
 /* ── Responsive ── */
 @media (max-width: 1100px) {
   .wishlist-layout { grid-template-columns: 1fr; }
-  /* Single column: recommendations lead (as a swipeable row), wishlist follows. */
-  .recs-col { position: static; order: -1; min-width: 0; }
+  /* Single column: the user's own wishlist first; recommendations follow
+     as a swipeable row so they never read as wishlist items. */
+  .recs-col { position: static; min-width: 0; }
   .wishlist-grid { grid-template-columns: repeat(2, minmax(0, 255px)) !important; }
 }
 @media (max-width: 768px) {

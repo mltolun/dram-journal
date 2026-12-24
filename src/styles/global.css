@@ -23,6 +23,7 @@
   --success-soft: #6ecb9a;
   --danger: #EE7070;
   --danger-soft: rgba(238,112,112,0.12);
+  --on-danger: #16130A;
   --info: #6ab0d8;
   --shadow-card: 0 1px 3px rgba(0,0,0,0.4);
   --shadow-modal: 0 8px 40px rgba(0,0,0,0.6);
@@ -59,6 +60,7 @@
   --success-soft: #6ecb9a;
   --danger: #EE7070;
   --danger-soft: rgba(238,112,112,0.12);
+  --on-danger: #16130A;
   --info: #88bef5;
   --shadow-card: 0 1px 3px rgba(0,0,0,0.5);
   --shadow-modal: 0 8px 40px rgba(0,0,0,0.7);
@@ -87,6 +89,7 @@
   --success-soft: #17795A;
   --danger: #C23B3A;
   --danger-soft: rgba(194,59,58,0.08);
+  --on-danger: #FFFFFF;
   --info: #2E6F9E;
   --shadow-card: 0 1px 3px rgba(0,0,0,0.07), 0 0 0 0.5px rgba(0,0,0,0.07);
   --shadow-modal: 0 8px 40px rgba(0,0,0,0.12);
@@ -114,6 +117,13 @@ body {
 :focus-visible {
   outline: 2px solid var(--amber-light);
   outline-offset: 2px;
+}
+
+/* Programmatic focus targets (route-change heading, dialog fallback) are not
+   interactive controls — don't paint a focus ring around a whole <h1>. */
+h1[tabindex="-1"]:focus,
+h2[tabindex="-1"]:focus {
+  outline: none;
 }
 
 /* Screen-reader-only utility */
@@ -339,7 +349,7 @@ header { padding:12px 24px; padding-top: max(12px, calc(env(safe-area-inset-top,
 .form-row { margin-bottom:0.85rem; padding:0 20px; }
 .form-row label { display:block; font-size:0.75rem; font-weight:600; letter-spacing:0.06em; text-transform:uppercase; color:var(--peat-light); margin-bottom:5px; display:flex; align-items:center; gap:6px; }
 .form-row input, .form-row select, .form-row textarea { width:100%; background:var(--bg-input); border:0.5px solid var(--border); border-radius:var(--radius-md); min-height:var(--touch-min); color:var(--text-primary); font-family:'Inter',sans-serif; font-size:0.85rem; padding:8px 11px; outline:none; transition:border-color 0.18s; }
-.form-row input:focus, .form-row select:focus, .form-row textarea:focus { border-color:var(--amber); box-shadow:0 0 0 3px rgba(200,130,42,0.1); }
+.form-row input:focus, .form-row select:focus, .form-row textarea:focus { border-color:var(--amber); box-shadow:0 0 0 3px rgba(200,130,42,0.35); }
 .form-row select option { background:var(--bg-modal); color:var(--text-primary); }
 .form-row textarea { resize:vertical; min-height:56px; }
 .form-grid-2 { display:grid; grid-template-columns:1fr 1fr; gap:0.8rem; }
@@ -442,11 +452,15 @@ input[type=range]::-moz-range-thumb { width:18px; height:18px; border-radius:50%
 }
 .share-error { display:flex; flex-direction:column; align-items:center; justify-content:center; min-height:60vh; gap:1rem; }
 .share-error-icon { font-size:3rem; opacity:0.2; }
+.share-loading-brand { font-size:1.1rem; font-weight:600; letter-spacing:-0.02em; color:var(--text-primary); margin-bottom:1rem; }
+.share-loading-brand span { color:var(--amber-light); }
 .share-error-txt { font-size:0.75rem; font-weight:500; letter-spacing:0.12em; text-transform:uppercase; color:var(--peat-light); }
 .share-link-box { display:flex; gap:6px; margin-top:0.4rem; }
 .share-link-box input { flex:1; background:var(--bg-input); border:0.5px solid var(--border); border-radius:8px; color:var(--text-primary); font-family:'JetBrains Mono',monospace; font-size:0.75rem; padding:8px 10px; outline:none; }
+.share-link-box input:focus-visible { outline:2px solid var(--amber-light); outline-offset:2px; }
 .share-link-box button { padding:8px 14px; background:var(--amber); color:var(--on-amber); border:none; border-radius:8px; font-size:0.75rem; cursor:pointer; white-space:nowrap; font-weight:600; transition:background 0.2s; font-family:'Inter',sans-serif; }
 .share-link-box button:hover { background:var(--amber-light); }
+.share-link-box button:disabled { opacity:0.5; cursor:default; background:var(--amber); }
 .share-tip { font-size:0.75rem; color:var(--peat-light); margin-top:0.7rem; line-height:1.6; }
 
 /* ── TOAST ── */
@@ -486,7 +500,8 @@ input[type=range]::-moz-range-thumb { width:18px; height:18px; border-radius:50%
   .compare-panel { padding:1.2rem; }
   .share-body { grid-template-columns:1fr; }
   .share-hero, .share-body { padding-left:1.2rem; padding-right:1.2rem; }
-  .toast { bottom:1rem; right:1rem; left:1rem; text-align:center; }
+  /* Clear the 60px bottom tab bar instead of covering it */
+  .toast { bottom: calc(60px + env(safe-area-inset-bottom, 0px) + 0.75rem); right:1rem; left:1rem; text-align:center; }
 }
 
 @media(max-width:400px) {

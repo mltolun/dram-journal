@@ -3,7 +3,7 @@
     <div class="modal modal--xs">
       <div class="modal-header">
         <div class="modal-title">{{ t.tasteMilestoneTitle }}</div>
-        <button class="modal-close" :aria-label="t.close" @click="$emit('close')"><XIcon :size="14" /></button>
+        <button class="modal-close" :aria-label="t.close" @click="$emit('close')"><XIcon :size="14" aria-hidden="true" /></button>
       </div>
       <div class="reveal-body">
         <div class="reveal-icon" aria-hidden="true"><UsersIcon :size="20" /></div>
@@ -25,7 +25,7 @@
             :show-dismiss="false"
             @preview="previewOpen = true"
           />
-          <p v-else class="reveal-empty">{{ loading ? t.loading : t.tasteNoMatchesYet }}</p>
+          <p v-else class="reveal-empty" role="status">{{ loading ? t.loading : (loadError ? t.tasteMatchesLoadFailed : t.tasteNoMatchesYet) }}</p>
           <div class="modal-actions reveal-actions">
             <button class="btn-save" @click="$emit('open-twins')">
               <SparklesIcon :size="14" /> {{ topMatch ? t.tasteMeetTwins : t.tasteFirstTwin }}
@@ -62,6 +62,7 @@ const rootEl = ref(null)
 useDialog(rootEl, { onClose: () => emit('close') })
 
 const loading = ref(false)
+const loadError = ref(false)
 const previewOpen = ref(false)
 const isPrivate = computed(() => discoveryMode.value === 'private')
 const topMatch = computed(() => tasteMatches.value.find(m => m.kind !== 'opposite') || tasteMatches.value[0] || null)
@@ -69,7 +70,15 @@ const topMatch = computed(() => tasteMatches.value.find(m => m.kind !== 'opposit
 onMounted(async () => {
   if (discoveryMode.value === 'private') return
   loading.value = true
-  try { await loadMatches() } finally { loading.value = false }
+  loadError.value = false
+  try {
+    await loadMatches()
+  } catch (e) {
+    console.error('TasteTwinReveal loadMatches failed:', e)
+    loadError.value = true
+  } finally {
+    loading.value = false
+  }
 })
 </script>
 

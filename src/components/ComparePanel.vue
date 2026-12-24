@@ -9,79 +9,99 @@
         </div>
 
         <div v-if="!whiskies || whiskies.length === 0" class="cp-empty" role="status">{{ t.compareEmpty }}</div>
-        <div v-else class="cp-scroll">
+        <div v-else class="cp-scroll" tabindex="0" role="region" :aria-label="t.comparison">
           <div class="cp-table" role="table" :aria-label="t.comparison" :style="{ gridTemplateColumns: `repeat(${whiskies.length}, minmax(180px, 1fr))` }">
 
             <!-- ── Name / origin / badge ── -->
-            <div v-for="(w, i) in whiskies" :key="`name-${w.id}`" class="cp-cell cp-cell--top" role="columnheader" :aria-label="`${i + 1} of ${whiskies.length}: ${w.name}`">
-              <div class="cp-name"><span class="cp-index" aria-hidden="true" :style="{ background: COLOR_HEX[i] }">{{ i + 1 }}</span> <span :style="{ color: COLOR_HEX[i] }">{{ w.name }}</span></div>
-              <div class="cp-origin">{{ w.origin || '—' }}</div>
-              <span class="cm-badge" :style="TYPE_BADGE_STYLE[w.type] || TYPE_BADGE_STYLE.other">
-                {{ t.types[w.type] }}
-              </span>
+            <div class="cp-row" role="row" style="display: contents">
+              <div v-for="(w, i) in whiskies" :key="`name-${w.id}`" class="cp-cell cp-cell--top" role="columnheader" :aria-label="`${i + 1} of ${whiskies.length}: ${w.name}`">
+                <div class="cp-name"><span class="cp-index" aria-hidden="true" :style="{ background: COLOR_HEX[i] }">{{ i + 1 }}</span> <span :style="{ color: COLOR_HEX[i] }">{{ w.name }}</span></div>
+                <div class="cp-origin">{{ w.origin || '—' }}</div>
+                <span class="cm-badge" :style="TYPE_BADGE_STYLE[w.type] || TYPE_BADGE_STYLE.other">
+                  {{ t.types[w.type] }}
+                </span>
+              </div>
             </div>
 
             <!-- ── Distillery ── -->
-            <div v-for="w in whiskies" :key="`dist-${w.id}`" class="cp-cell">
-              <div class="cp-inline-lbl">{{ t.distillery }}</div>
-              <div class="cp-val">{{ w.distillery || '—' }}</div>
+            <div class="cp-row" role="row" style="display: contents">
+              <div v-for="w in whiskies" :key="`dist-${w.id}`" class="cp-cell" role="cell">
+                <div class="cp-inline-lbl">{{ t.distillery }}</div>
+                <div class="cp-val">{{ w.distillery || '—' }}</div>
+              </div>
             </div>
 
             <!-- ── Age ── -->
-            <div v-for="w in whiskies" :key="`age-${w.id}`" class="cp-cell">
-              <div class="cp-inline-lbl">{{ t.ageMaturation }}</div>
-              <div class="cp-val">{{ w.age || '—' }}</div>
+            <div class="cp-row" role="row" style="display: contents">
+              <div v-for="w in whiskies" :key="`age-${w.id}`" class="cp-cell" role="cell">
+                <div class="cp-inline-lbl">{{ t.ageMaturation }}</div>
+                <div class="cp-val">{{ w.age || '—' }}</div>
+              </div>
             </div>
 
             <!-- ── Price ── -->
-            <div v-for="w in whiskies" :key="`price-${w.id}`" class="cp-cell">
-              <div class="cp-inline-lbl">{{ t.price }}</div>
-              <div class="cp-val">{{ w.price || '—' }}</div>
+            <div class="cp-row" role="row" style="display: contents">
+              <div v-for="w in whiskies" :key="`price-${w.id}`" class="cp-cell" role="cell">
+                <div class="cp-inline-lbl">{{ t.price }}</div>
+                <div class="cp-val">{{ w.price || '—' }}</div>
+              </div>
             </div>
 
             <!-- ── Nose ── -->
-            <div v-for="w in whiskies" :key="`nose-${w.id}`" class="cp-cell">
-              <div class="cp-inline-lbl">{{ t.nose }}</div>
-              <div class="cp-val cp-val--italic">{{ w.nose || '—' }}</div>
+            <div class="cp-row" role="row" style="display: contents">
+              <div v-for="w in whiskies" :key="`nose-${w.id}`" class="cp-cell" role="cell">
+                <div class="cp-inline-lbl">{{ t.nose }}</div>
+                <div class="cp-val cp-val--italic">{{ w.nose || '—' }}</div>
+              </div>
             </div>
 
             <!-- ── Palate ── -->
-            <div v-for="w in whiskies" :key="`palate-${w.id}`" class="cp-cell">
-              <div class="cp-inline-lbl">{{ t.palate }}</div>
-              <div class="cp-val cp-val--italic">{{ w.palate || '—' }}</div>
+            <div class="cp-row" role="row" style="display: contents">
+              <div v-for="w in whiskies" :key="`palate-${w.id}`" class="cp-cell" role="cell">
+                <div class="cp-inline-lbl">{{ t.palate }}</div>
+                <div class="cp-val cp-val--italic">{{ w.palate || '—' }}</div>
+              </div>
             </div>
 
             <!-- ── Flavour profile header ── -->
-            <div v-for="(w, i) in whiskies" :key="`flavour-header-${w.id}`" class="cp-cell cp-cell--section">
-              <span class="cp-section-lbl">{{ t.flavourProfileSection }}</span>
+            <div class="cp-row" role="row" style="display: contents">
+              <div v-for="(w, i) in whiskies" :key="`flavour-header-${w.id}`" class="cp-cell cp-cell--section" role="cell">
+                <span class="cp-section-lbl">{{ t.flavourProfileSection }}</span>
+              </div>
             </div>
 
             <!-- ── Flavour bars ── -->
             <template v-for="a in ATTRS" :key="a">
-              <div v-for="(w, i) in whiskies" :key="`${a}-${w.id}`" class="cp-cell cp-cell--attr">
-                <div class="cp-inline-lbl">{{ t.attrs[a] }}</div>
-                <div class="cp-bar-row">
-                  <div class="cp-bar-track">
-                    <div class="cp-bar-fill" :style="{ width: (w[a] || 0) * 20 + '%', background: COLOR_HEX[i] }"></div>
+              <div class="cp-row" role="row" style="display: contents">
+                <div v-for="(w, i) in whiskies" :key="`${a}-${w.id}`" class="cp-cell cp-cell--attr" role="cell">
+                  <div class="cp-inline-lbl">{{ t.attrs[a] }}</div>
+                  <div class="cp-bar-row">
+                    <div class="cp-bar-track">
+                      <div class="cp-bar-fill" :style="{ width: (w[a] || 0) * 20 + '%', background: COLOR_HEX[i] }"></div>
+                    </div>
+                    <div class="cp-bar-val">{{ w[a] || 0 }}</div>
                   </div>
-                  <div class="cp-bar-val">{{ w[a] || 0 }}</div>
                 </div>
               </div>
             </template>
 
             <!-- ── Rating ── -->
-            <div v-for="w in whiskies" :key="`rating-${w.id}`" class="cp-cell">
-              <div class="cp-inline-lbl">{{ t.rating }}</div>
-              <div v-if="w.rating" class="cp-stars" role="img" :aria-label="t.ratingXof5(w.rating)">
-                <span v-for="n in 5" :key="n" class="cp-star" :class="{ filled: n <= w.rating }" aria-hidden="true"><StarIcon :size="10" /></span>
+            <div class="cp-row" role="row" style="display: contents">
+              <div v-for="w in whiskies" :key="`rating-${w.id}`" class="cp-cell" role="cell">
+                <div class="cp-inline-lbl">{{ t.rating }}</div>
+                <div v-if="w.rating" class="cp-stars" role="img" :aria-label="t.ratingXof5(w.rating)">
+                  <span v-for="n in 5" :key="n" class="cp-star" :class="{ filled: n <= w.rating }" aria-hidden="true"><StarIcon :size="10" /></span>
+                </div>
+                <div v-else class="cp-val">—</div>
               </div>
-              <div v-else class="cp-val">—</div>
             </div>
 
             <!-- ── Notes ── -->
-            <div v-for="w in whiskies" :key="`notes-${w.id}`" class="cp-cell">
-              <div class="cp-inline-lbl">{{ t.personalNotesSection }}</div>
-              <div class="cp-val cp-val--italic">{{ w.notes || t.noNotes }}</div>
+            <div class="cp-row" role="row" style="display: contents">
+              <div v-for="w in whiskies" :key="`notes-${w.id}`" class="cp-cell" role="cell">
+                <div class="cp-inline-lbl">{{ t.personalNotesSection }}</div>
+                <div class="cp-val cp-val--italic">{{ w.notes || t.noNotes }}</div>
+              </div>
             </div>
 
           </div>
@@ -172,6 +192,10 @@ useDialog(rootEl, { onClose: () => emit('close') })
   border-color: var(--amber);
   color: var(--amber-light);
 }
+@media (pointer: coarse) {
+  .cp-close { width: 40px; height: 40px; }
+}
+.cp-scroll:focus-visible { outline: 2px solid var(--amber-light); outline-offset: -2px; }
 .cp-scroll {
   overflow-y: auto;
   overflow-x: auto;

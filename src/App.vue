@@ -4,11 +4,13 @@
   <ConfirmDialog v-if="confirmState" />
   <Teleport to="body">
     <Transition name="toast">
-      <div v-if="toastVisible" class="toast" role="status" aria-live="polite">{{ toastMsg }}</div>
+      <div v-if="toastVisible" class="toast" :role="toastMsg.startsWith('⚠') ? 'alert' : 'status'" aria-live="polite">{{ toastMsg }}</div>
     </Transition>
     <div class="action-toast-stack">
       <TransitionGroup name="toast">
-        <div v-for="item in actionToasts" :key="item.id" class="toast toast--action" role="status" aria-live="polite">
+        <div v-for="item in actionToasts" :key="item.id" class="toast toast--action" role="status" aria-live="polite"
+          @mouseenter="pauseActionToast(item.id)" @mouseleave="resumeActionToast(item.id, item.duration)"
+          @focusin="pauseActionToast(item.id)" @focusout="resumeActionToast(item.id, item.duration)">
           <span class="toast-action-msg">{{ item.msg }}</span>
           <button v-if="item.actionLabel" type="button" class="toast-action-btn" @click="runAction(item)">{{ item.actionLabel }}</button>
           <button type="button" class="toast-dismiss-btn" :aria-label="t.close" @click="dismissActionToast(item.id)">✕</button>
@@ -30,7 +32,7 @@ import BadgeToast from './components/BadgeToast.vue'
 import ConfirmDialog from './components/ConfirmDialog.vue'
 
 const router = useRouter()
-const { toastMsg, toastVisible, actionToasts, dismissActionToast } = useToast()
+const { toastMsg, toastVisible, actionToasts, dismissActionToast, pauseActionToast, resumeActionToast } = useToast()
 const { confirmState } = useConfirm()
 const { t } = useI18n()
 
@@ -43,7 +45,9 @@ onMounted(() => {
   sb.auth.onAuthStateChange((event, session) => {
     if (event === 'PASSWORD_RECOVERY') {
       router.push('/reset')
-    } else if (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED') {
+    } else if (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED' || event === 'INITIAL_SESSION') {
+      // INITIAL_SESSION restores a persisted session on cold load; without
+      // it signed-in visitors on direct links (e.g. /u/<id>) read as logged out.
       currentUser.value = session?.user ?? null
     } else if (event === 'SIGNED_OUT') {
       currentUser.value = null

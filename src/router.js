@@ -16,7 +16,7 @@ const ProfileView       = () => import('./views/ProfileView.vue')
 const BASE_TITLE = 'The Dram Journal'
 
 const routes = [
-  { path: '/',                component: LandingView },
+  { path: '/',                component: LandingView,       meta: { title: `The Dram Journal – Whisky Tasting Journal` } },
   { path: '/app',             component: AppView,           meta: { title: `My Journal – ${BASE_TITLE}` } },
   { path: '/share/:id',       component: ShareView,         meta: { title: `Shared dram – ${BASE_TITLE}` } },
   { path: '/wishlist/:id',    component: WishlistShareView, meta: { title: `Shared wishlist – ${BASE_TITLE}` } },
@@ -51,4 +51,29 @@ router.beforeEach((to) => {
 
 router.afterEach((to) => {
   if (typeof document !== 'undefined' && to.meta?.title) document.title = to.meta.title
+  // Move keyboard/screen-reader focus to the new page's heading instead of
+  // leaving it on the (now unmounted) source link.
+  if (typeof document !== 'undefined') {
+    requestAnimationFrame(() => {
+      const heading = document.querySelector('h1')
+      if (heading && !document.activeElement?.closest?.('dialog, [role="dialog"]')) {
+        if (!heading.hasAttribute('tabindex')) heading.setAttribute('tabindex', '-1')
+        heading.focus({ preventScroll: true })
+      }
+    })
+  }
+})
+
+// A stale deployment can leave the tab holding chunk URLs that no longer
+// exist; reload once so lazy views recover instead of failing silently.
+router.onError((err) => {
+  const msg = String(err?.message || '')
+  if (/dynamically imported module|Loading chunk|Failed to fetch/i.test(msg)) {
+    try {
+      if (!sessionStorage.getItem('dj_chunk_reload')) {
+        sessionStorage.setItem('dj_chunk_reload', String(Date.now()))
+        window.location.reload()
+      }
+    } catch { window.location.reload() }
+  }
 })

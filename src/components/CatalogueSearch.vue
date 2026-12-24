@@ -30,6 +30,9 @@
 
     <!-- Results -->
     <div class="cs-results" v-if="query.length >= 2">
+      <div class="sr-only" role="status" aria-live="polite">
+        {{ searching ? (t.searching || 'Searching…') : (searchError ? t.catalogueSearchFailed : (results.length ? t.resultWhiskies(results.length) : (t.catalogueNoResults || ''))) }}
+      </div>
       <div v-if="searching" class="cs-state" role="status">{{ t.searching || 'Searching…' }}</div>
 
       <div v-else-if="searchError" class="cs-state cs-error" role="alert">
@@ -187,6 +190,11 @@ function onClear() {
   border-radius: 10px;
   padding: 0 12px;
   margin-bottom: 12px;
+  transition: border-color 0.18s, box-shadow 0.18s;
+}
+.cs-input-wrap:focus-within {
+  border-color: var(--amber);
+  box-shadow: 0 0 0 3px rgba(200,130,42,0.35);
 }
 .cs-icon { font-size: 0.85rem; opacity: 0.5; }
 .cs-input {
@@ -340,5 +348,9 @@ function onClear() {
 .cs-manual-btn:hover {
   background: var(--bg-card);
   border-color: var(--border-hi);
+}
+@media (pointer: coarse) {
+  .cs-clear { min-width: 40px; min-height: 40px; }
+  .cs-manual-btn { min-height: 40px; }
 }
 </style>

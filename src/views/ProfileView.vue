@@ -3,6 +3,10 @@
     <RouterLink to="/" class="profile-back">{{ t.backToJournalBtn }}</RouterLink>
 
     <div v-if="loading" class="profile-state" role="status">{{ t.loading }}</div>
+    <div v-else-if="loadError" class="profile-state" role="alert">
+      {{ t.loadFailed }}
+      <button type="button" class="profile-retry" @click="load">{{ t.tryAgain }}</button>
+    </div>
     <div v-else-if="!profile" class="profile-state" role="status">{{ t.profileNotPublic }}</div>
 
     <template v-else>
@@ -17,11 +21,17 @@
           type="button" class="profile-follow-btn profile-follow-btn--done" disabled
         >{{ t.tasteRequestSentLabel }}</button>
         <button
+          v-else-if="relationship === 'pending_incoming'"
+          type="button" class="profile-follow-btn"
+          :disabled="followingBusy"
+          @click="doAccept"
+        >{{ t.accept }}</button>
+        <button
           v-else
           type="button" class="profile-follow-btn"
           :disabled="followingBusy"
           @click="doFollow"
-        >{{ followingBusy ? t.sending : t.tasteFollow }}</button>
+        >{{ followingBusy ? t.sending : (relationship === 'follower' ? t.tasteFollowBack : t.tasteFollow) }}</button>
       </div>
       <section v-if="profile.flavour_profile" class="profile-section profile-wheel">
         <h2>{{ t.tasteTheirPalate }}</h2>
@@ -50,7 +60,7 @@
         </div>
       </section>
 
-      <RouterLink v-if="!currentUser" class="btn-t btn-primary profile-cta" :to="{ path: '/app', query: { auth: 'register' } }">{{ t.landing.cta.btn }}</RouterLink>
+      <RouterLink v-if="!currentUser" class="btn-t btn-primary profile-cta" :to="{ path: '/app', query: { auth: 'register', returnTo: route.fullPath } }">{{ t.landing.cta.btn }}</RouterLink>
     </template>
   </main>
 </template>
@@ -59,28 +69,35 @@
 import { ref, computed, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
 import { sb } from '../lib/supabase.js'
-import { currentUser } from '../composables/useAuth.js'
+import { currentUser, useAuth } from '../composables/useAuth.js'
 import { useI18n } from '../composables/useI18n.js'
 import { useNoindex } from '../composables/useNoindex.js'
-import { useSubscriptions, relationshipStatus } from '../composables/useSubscriptions.js'
+import { useSubscriptions, relationshipStatus, pendingRequests } from '../composables/useSubscriptions.js'
 import { useToast } from '../composables/useToast.js'
 import FlavorWheel from '../components/FlavorWheel.vue'
+import { withTimeout } from '../lib/withTimeout.js'
 
 useNoindex()
 const route = useRoute()
 const { t } = useI18n()
+const { getSession } = useAuth()
 const loading = ref(true)
+const loadError = ref(false)
 const profile = ref(null)
 const { toast } = useToast()
-const { loadSubscriptions, requestFollowById } = useSubscriptions()
+const { loadSubscriptions, requestFollowById, acceptRequest } = useSubscriptions()
 const followingBusy = ref(false)
 const justSent = ref(false)
 const relationship = computed(() => {
   if (justSent.value) return 'pending_outgoing'
   return relationshipStatus(String(route.params.userId))
 })
+const incomingRequest = computed(() =>
+  pendingRequests.value.find(r => r.follower_id === String(route.params.userId)) || null
+)
 
 async function doFollow() {
+  if (followingBusy.value) return
   followingBusy.value = true
   try {
     await requestFollowById(String(route.params.userId))
@@ -94,23 +111,47 @@ async function doFollow() {
   }
 }
 
-onMounted(async () => {
+async function doAccept() {
+  if (followingBusy.value || !incomingRequest.value) return
+  followingBusy.value = true
   try {
-    const { data, error } = await sb.rpc('get_public_profile', { p_user_id: String(route.params.userId) })
-    if (!error) profile.value = data
+    await acceptRequest(incomingRequest.value.id, currentUser.value?.email || null, incomingRequest.value.follower_id)
+    toast(t.value.tasteFollowAccepted || t.value.tasteFollowing)
+  } catch (e) {
+    console.error('accept follow failed:', e)
+    toast('⚠ ' + t.value.actionFailed)
+  } finally {
+    followingBusy.value = false
+  }
+}
+
+async function load() {
+  loading.value = true
+  loadError.value = false
+  try {
+    // A cold direct link has no in-memory user yet — restore the session so
+    // signed-in visitors still get the follow row instead of the register CTA.
+    if (!currentUser.value) await getSession()
+    const { data, error } = await withTimeout(sb.rpc('get_public_profile', { p_user_id: String(route.params.userId) }), 15000)
+    if (error) throw error
+    profile.value = data
     if (currentUser.value) await loadSubscriptions()
   } catch (e) {
     console.error('public profile load failed:', e)
+    loadError.value = true
   } finally {
     loading.value = false
   }
-})
+}
+
+onMounted(load)
 </script>
 
 <style scoped>
 .profile { max-width: 680px; margin: 0 auto; padding: 28px 20px 64px; color: var(--text-primary); }
 .profile-back { color: var(--amber-light); text-decoration: none; font-size: 0.85rem; }
-.profile-state { text-align: center; color: var(--text-secondary); padding: 48px 0; }
+.profile-state { text-align: center; color: var(--text-secondary); padding: 48px 0; display: flex; flex-direction: column; gap: 12px; align-items: center; }
+.profile-retry { padding: 8px 18px; background: transparent; color: var(--text-primary); border: 0.5px solid var(--border-hi); border-radius: 8px; font: inherit; font-size: 0.8rem; cursor: pointer; }
 .profile h1 { font-size: 1.6rem; letter-spacing: -0.02em; margin: 18px 0 24px; text-align: center; }
 .profile h1 span { color: var(--amber-light); }
 .profile-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 32px; }
@@ -133,4 +174,7 @@ onMounted(async () => {
 .profile-follow-btn--done { background: none; color: var(--success); border-color: var(--success); }
 .profile-wheel { display: flex; flex-direction: column; align-items: center; }
 @media (max-width: 560px) { .profile-stats { grid-template-columns: repeat(2, 1fr); } }
+@media (pointer: coarse) {
+  .profile-back { display: inline-flex; align-items: center; min-height: 40px; padding: 0 4px; }
+}
 </style>

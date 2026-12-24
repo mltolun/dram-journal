@@ -105,6 +105,11 @@ function handleKeydown(e) {
   if (!top) return
 
   if (e.key === 'Escape') {
+    // An open autocomplete dropdown gets Escape first: it closes the
+    // suggestions, not the whole dialog behind it. (This listener runs in
+    // capture phase, before the field's own handler, so check here.)
+    const acWrap = e.target?.closest?.('.ac-wrap')
+    if (acWrap && acWrap.querySelector('.ac-dropdown')) return
     e.preventDefault()
     e.stopPropagation()
     if (top.onClose) top.onClose()
@@ -178,10 +183,17 @@ export function useDialog(target, { onClose, initialFocus } = {}) {
     pop = pushDialog(getRoot, onClose)
     if (!root) return
     await nextTick()
+    const focusables = visibleFocusables(root)
+    // Prefer an explicit autofocus target, then the first real control —
+    // landing on the Close ✕ (the first focusable in most panels) puts
+    // keyboard users one Tab from leaving the dialog's start.
+    const firstControl = focusables.find(el =>
+      !el.classList.contains('modal-close') && !el.classList.contains('panel-close') && !el.classList.contains('subs-close'))
     const focusTarget =
       (typeof initialFocus === 'function' ? initialFocus() : initialFocus) ||
       root.querySelector('[data-autofocus]') ||
-      visibleFocusables(root)[0]
+      firstControl ||
+      focusables[0]
     if (focusTarget) {
       focusTarget.focus()
     } else {
@@ -192,10 +204,32 @@ export function useDialog(target, { onClose, initialFocus } = {}) {
 
   onBeforeUnmount(() => {
     if (pop) pop()
-    if (previouslyFocused && typeof previouslyFocused.focus === 'function') {
+    if (previouslyFocused && typeof previouslyFocused.focus === 'function' && previouslyFocused.isConnected) {
       previouslyFocused.focus()
+    } else if (document.activeElement === document.body) {
+      // The trigger was unmounted while the dialog was open (e.g. its card
+      // was dismissed from inside): land on the page heading instead of body.
+      const heading = document.querySelector('h1, h2')
+      if (heading) {
+        if (!heading.hasAttribute('tabindex')) heading.setAttribute('tabindex', '-1')
+        heading.focus({ preventScroll: true })
+      }
     }
   })
 }
 
 export { visibleFocusables }
+
+/**
+ * Move focus into a dialog/step that just re-rendered (e.g. picking a
+ * catalogue result unmounts the button that had focus). Prefers an explicit
+ * [data-autofocus] target, then the first non-close control.
+ */
+export function focusFirstIn(root) {
+  if (!root) return
+  const target =
+    root.querySelector('[data-autofocus]') ||
+    visibleFocusables(root).find(el =>
+      !el.classList.contains('modal-close') && !el.classList.contains('panel-close') && !el.classList.contains('subs-close'))
+  target?.focus()
+}

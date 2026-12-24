@@ -11,7 +11,7 @@
       <article v-for="w in samples" :key="w.name" class="sample-card">
         <div class="sample-meta">
           <span class="wcard-type" :class="`type-${w.type}`">{{ t.types[w.type] }}</span>
-          <span v-if="w.rating" class="sample-rating">★ {{ w.rating }}</span>
+          <span v-if="w.rating" class="sample-rating" role="img" :aria-label="t.ratingXof5(w.rating)">★ {{ w.rating }}</span>
         </div>
         <div class="sample-dist">{{ w.distillery }}</div>
         <h2 class="sample-name">{{ w.name }}</h2>
@@ -73,4 +73,7 @@ const samples = [
 .sample-bar-val { font-family: 'JetBrains Mono', monospace; font-size: 0.72rem; color: var(--text-secondary); width: 14px; text-align: right; }
 .sample-cta { text-align: center; margin-top: 44px; }
 .sample-cta-btn { text-decoration: none; padding: 12px 28px; font-size: 0.9rem; }
+@media (pointer: coarse) {
+  .sample-back { display: inline-flex; align-items: center; min-height: 40px; padding: 0 4px; }
+}
 </style>

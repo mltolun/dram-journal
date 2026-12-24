@@ -1,8 +1,8 @@
 <template>
   <Teleport to="body">
-    <div v-if="confirmState" class="modal-backdrop open confirm-backdrop" ref="rootEl" role="alertdialog" aria-modal="true" :aria-label="confirmState.message" @click.self="settle(false)">
+    <div v-if="confirmState" class="modal-backdrop open confirm-backdrop" ref="rootEl" role="alertdialog" aria-modal="true" aria-labelledby="confirm-message" aria-describedby="confirm-message" @click.self="settle(false)">
       <div class="modal modal--xs confirm-card">
-        <p class="confirm-message">{{ confirmState.message }}</p>
+        <p id="confirm-message" class="confirm-message">{{ confirmState.message }}</p>
         <div class="modal-actions confirm-actions">
           <button class="btn-save" :class="{ 'btn-danger': confirmState.danger }" @click="settle(true)">{{ confirmState.confirmLabel || t.confirm }}</button>
           <button class="btn-cancel" @click="settle(false)">{{ confirmState.cancelLabel || t.cancel }}</button>
@@ -35,6 +35,6 @@ useDialog(rootEl, {
 .confirm-card { padding: 4px 0 0; }
 .confirm-message { padding: 20px 20px 4px; font-size: 0.95rem; line-height: 1.55; color: var(--text-primary); }
 .confirm-actions { justify-content: flex-end; }
-.btn-danger { background: var(--danger); color: #fff; }
+.btn-danger { background: var(--danger); color: var(--on-danger); }
 .btn-danger:hover { background: var(--danger); filter: brightness(1.12); }
 </style>

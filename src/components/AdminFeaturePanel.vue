@@ -9,7 +9,7 @@
       </div>
 
       <!-- Filters -->
-      <div class="admin-filters" role="group" :aria-label="t.frAdminFilterAll">
+      <div class="admin-filters" role="group" :aria-label="t.frAdminFilters">
         <button
           v-for="f in FILTERS"
           :key="f.value"
@@ -57,7 +57,7 @@
           </div>
 
           <!-- Detail -->
-          <div class="admin-item-body" v-if="expanded === req.id">
+          <div class="admin-item-body" v-if="expanded === req.id" :id="`admin-manage-${req.id}`">
             <div class="admin-field-group">
               <div class="admin-field-label">{{ t.frProblemStatement }}</div>
               <div class="admin-field-value">{{ req.description }}</div>
@@ -136,7 +136,7 @@
             </div>
           </div>
 
-          <button class="fr-expand-btn" @click="toggleExpand(req)" :aria-expanded="expanded === req.id">
+          <button class="fr-expand-btn" @click="toggleExpand(req)" :aria-expanded="expanded === req.id" :aria-controls="`admin-manage-${req.id}`">
             {{ expanded === req.id ? t.frAdminCollapse : t.frAdminManage }}
           </button>
         </div>
@@ -166,7 +166,7 @@ import { useFeatureRequests, featureRequests } from '../composables/useFeatureRe
 import { currentUser } from '../composables/useAuth.js'
 import { useI18n } from '../composables/useI18n.js'
 import { useToast } from '../composables/useToast.js'
-import { pushDialog } from '../composables/useDialog.js'
+import { pushDialog, focusFirstIn } from '../composables/useDialog.js'
 
 const emit = defineEmits(['close'])
 
@@ -176,17 +176,22 @@ const { toast } = useToast()
 let popRoot = null
 let prevFocus = null
 
-onMounted(() => {
+onMounted(async () => {
   prevFocus = document.activeElement
   popRoot = pushDialog(() => (deleteTarget.value ? confirmEl.value : rootEl.value), onEscape)
+  // pushDialog only registers the stack/history — move focus into the panel
+  // explicitly so keyboard users don't stay on the trigger behind the overlay.
+  await nextTick()
+  focusFirstIn(rootEl.value)
 })
 onBeforeUnmount(() => {
   if (popRoot) popRoot()
-  if (prevFocus && typeof prevFocus.focus === 'function') prevFocus.focus()
+  if (prevFocus && typeof prevFocus.focus === 'function' && prevFocus.isConnected) prevFocus.focus()
 })
 watch(deleteTarget, async (val) => {
   await nextTick()
   if (val) confirmEl.value?.querySelector('.admin-cancel-btn')?.focus()
+  else focusFirstIn(rootEl.value)
 })
 function onEscape() {
   if (deleteTarget.value) deleteTarget.value = null
@@ -509,8 +514,8 @@ onMounted(async () => {
 .badge--open        { background: rgba(200,130,42,0.15); color: var(--amber-light); }
 .badge--accepted    { background: rgba(100,180,255,0.15); color: var(--info); }
 .badge--in_progress { background: rgba(200,130,42,0.25); color: var(--amber); }
-.badge--done        { background: rgba(29,158,117,0.2);  color: #1D9E75; }
-.badge--declined    { background: rgba(226,75,74,0.12);  color: #e08888; }
+.badge--done        { background: rgba(29,158,117,0.2);  color: var(--success-soft); }
+.badge--declined    { background: rgba(226,75,74,0.12);  color: var(--danger); }
 
 /* Item body */
 .admin-item-body {
@@ -583,7 +588,10 @@ onMounted(async () => {
   cursor: pointer;
 }
 .admin-select:focus,
-.admin-date-input:focus { outline: none; border-color: var(--amber); }
+.admin-date-input:focus { border-color: var(--amber); box-shadow: 0 0 0 3px rgba(200,130,42,0.35); }
+@media (pointer: coarse) {
+  .subs-close, .filter-chip, .fr-expand-btn, .admin-save-btn, .admin-delete-btn { min-height: 40px; }
+}
 
 .admin-note-input {
   width: 100%;
@@ -598,7 +606,7 @@ onMounted(async () => {
   resize: vertical;
   min-height: 54px;
 }
-.admin-note-input:focus { outline: none; border-color: var(--amber); }
+.admin-note-input:focus { border-color: var(--amber); box-shadow: 0 0 0 3px rgba(200,130,42,0.35); }
 
 .admin-action-row {
   display: flex;
@@ -609,7 +617,7 @@ onMounted(async () => {
   flex: 1;
   padding: 9px 0;
   background: var(--amber);
-  color: var(--bg);
+  color: var(--on-amber);
   border: none;
   border-radius: 6px;
   font-family: 'JetBrains Mono', monospace;
@@ -629,14 +637,14 @@ onMounted(async () => {
   border-radius: 6px;
   font-family: 'JetBrains Mono', monospace;
   font-size:0.75rem;
-  color: #e08888;
+  color: var(--danger);
   cursor: pointer;
   transition: background 0.15s;
 }
 .admin-delete-btn:hover { background: rgba(226,75,74,0.1); }
 
-.admin-save-ok  { font-family: 'JetBrains Mono', monospace; font-size:0.75rem; color: #1D9E75; margin-top: 6px; }
-.admin-save-err { font-family: 'JetBrains Mono', monospace; font-size:0.75rem; color: #e08888; margin-top: 6px; }
+.admin-save-ok  { font-family: 'JetBrains Mono', monospace; font-size:0.75rem; color: var(--success-soft); margin-top: 6px; }
+.admin-save-err { font-family: 'JetBrains Mono', monospace; font-size:0.75rem; color: var(--danger); margin-top: 6px; }
 
 .fr-expand-btn {
   background: none;
@@ -692,7 +700,7 @@ onMounted(async () => {
   border-radius: 6px;
   font-family: 'JetBrains Mono', monospace;
   font-size:0.75rem;
-  color: #e08888;
+  color: var(--danger);
   cursor: pointer;
 }
 .admin-cancel-btn {
@@ -713,7 +721,7 @@ onMounted(async () => {
   font-family: 'Inter', sans-serif;
   font-size: 0.9rem;
   font-weight: 500;
-  color: #e08888;
+  color: var(--danger);
   margin-bottom: 12px;
 }
 .access-denied-body {

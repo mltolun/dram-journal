@@ -55,7 +55,6 @@
         class="wheel-label"
       >{{ t.attrs[axis.key] }}</text>
     </svg>
-    <span class="sr-only">{{ wheelSummary }}</span>
   </div>
 </template>
 
@@ -106,7 +105,7 @@ const profilePoints = computed(() =>
 
 // Text alternative so the profile is perceivable without the graphic.
 const wheelSummary = computed(() =>
-  AXES.map(({ key }) => `${t.value.attrs[key]} ${props.profile[key] ?? 0} of 5`).join(', ')
+  AXES.map(({ key }) => t.value.wheelScore(t.value.attrs[key], props.profile[key] ?? 0)).join(', ')
 )
 
 function labelPos(angleDeg) {

@@ -7,9 +7,9 @@
           <div v-if="quickLogOverlayOpen" ref="quicklogEl" class="quicklog-backdrop" role="dialog" aria-modal="true" :aria-label="t.logNewDram" @click.self="closeQuickLog">
             <div class="quicklog-card">
               <div class="quicklog-header">
-                <GlassWaterIcon :size="18" />
+                <GlassWaterIcon :size="18" aria-hidden="true" />
                 <span class="quicklog-title">{{ t.logNewDram }}</span>
-                <button class="quicklog-close" :aria-label="t.close" @click="closeQuickLog"><XIcon :size="16" /></button>
+                <button class="quicklog-close" :aria-label="t.close" @click="closeQuickLog"><XIcon :size="16" aria-hidden="true" /></button>
               </div>
 
               <div class="quicklog-whisky-name">{{ props.editing?.name }}</div>
@@ -125,7 +125,8 @@
                   <!-- Always show as tappable badge — label is price_band if available, else form.price -->
                   <button
                     class="price-range-btn"
-                    :title="`Search prices for ${form.name}`"
+                    :title="`${t.searchPrices}: ${form.name}`"
+                    :aria-label="`${t.searchPrices}: ${form.name} (${t.opensNewTab})`"
                     @click.stop="openPriceSearch"
                   >
                     <span class="price-range-value">{{ cataloguePriceRange || form.price }}</span>
@@ -200,7 +201,7 @@
               <div class="dram-summary">
                 <div class="view-label">{{ t.dramsLogged }}</div>
                 <div class="view-value">
-                  <GlassWaterIcon :size="13" /> × {{ dramLogs.length || 1 }}
+                  <GlassWaterIcon :size="13" aria-hidden="true" /> × {{ dramLogsLoading ? '…' : (dramLogsFailed ? '—' : (dramLogs.length || 1)) }}
                   <span v-if="dramLogs.length > 0 && dramLogs[0].tasted_at" class="view-bottle-date">· {{ t.lastDramLogged }}: {{ formatDate(dramLogs[0].tasted_at) }}</span>
                 </div>
               </div>
@@ -209,6 +210,11 @@
             <button class="btn-log-dram" :disabled="dramSaving" @click.stop="openDramLog">
               <PlusIcon :size="14" /> {{ t.logAnotherDram }}
             </button>
+          </div>
+
+          <div v-if="dramLogsFailed" class="dram-history-error" role="alert">
+            {{ t.loadFailed }}
+            <button type="button" class="btn-retry" @click="loadDramHistory">{{ t.tryAgain }}</button>
           </div>
 
           <div v-if="dramLogOpen" class="dram-log-form">
@@ -270,9 +276,9 @@
 
         <div class="modal-actions">
           <button class="btn-save" :disabled="editLoading" @click="emit('share', props.editing || form)">
-            <Share2Icon :size="14" /> {{ t.share }}
+            <Share2Icon :size="14" aria-hidden="true" /> {{ t.share }}
           </button>
-          <button class="btn-save" :disabled="editLoading" @click="switchToEdit"><PencilIcon :size="14" /> {{ t.editBtn }}</button>
+          <button class="btn-cancel" :disabled="editLoading" @click="switchToEdit"><PencilIcon :size="14" aria-hidden="true" /> {{ t.editBtn }}</button>
           <button class="btn-cancel" @click="requestClose">{{ t.close }}</button>
         </div>
 
@@ -307,10 +313,11 @@
               :key="item.id"
               type="button"
               class="cs-item"
-              @click="onCataloguePick(item); scanMode = false"
+              :class="{ 'cs-item--owned': ownedByCatalogueId[item.id] }"
+              @click="ownedByCatalogueId[item.id] ? (scanMode = false, emit('log-existing', ownedByCatalogueId[item.id])) : (onCataloguePick(item), scanMode = false)"
             >
               <div class="cs-thumb">
-                <img v-if="item.photo_url" :src="item.photo_url" :alt="item.name" class="cs-img" loading="lazy" decoding="async">
+                <img v-if="item.photo_url" :src="item.photo_url" alt="" class="cs-img" loading="lazy" decoding="async">
                 <div v-else class="cs-img-placeholder"><GlassWaterIcon :size="32" /></div>
               </div>
               <div class="cs-info">
@@ -325,6 +332,9 @@
                   <span v-if="item.age && item.abv" class="cs-dot">·</span>
                   <span v-if="item.abv">{{ item.abv }}</span>
                 </div>
+                <div v-if="ownedByCatalogueId[item.id]" class="cs-owned">
+                  {{ ownedByCatalogueId[item.id].list === 'wishlist' ? t.csInWishlist : t.csInJournal }}
+                </div>
               </div>
               <span class="cs-arrow" aria-hidden="true">›</span>
             </button>
@@ -336,8 +346,8 @@
 
           <!-- Always offer manual fallback -->
           <div class="cs-manual">
-            <span class="cs-manual-label">{{ t.scanNotRight || 'Not the right one?' }}</span>
-            <button class="cs-manual-btn" @click="dismissScanResults">
+            <span class="cs-manual-label">{{ t.scanNoneOfThese || 'None of these?' }}</span>
+            <button type="button" class="cs-manual-btn" @click="dismissScanResults">
               {{ t.scanUseScanned || 'Use scanned data' }}
             </button>
           </div>
@@ -394,7 +404,7 @@
                 {{ t.yourValue }} · <button type="button" class="reset-btn" :aria-label="t.resetToCatalogue" @click="form.region = cataloguePicked.region || ''">↺</button>
               </span>
             </label>
-            <Autocomplete id="wm-region" v-model="form.region" category="origin" :placeholder="t.regionPlaceholder" />
+            <Autocomplete id="wm-region" v-model="form.region" category="region" :placeholder="t.regionPlaceholder" />
           </div>
           <div class="form-row">
             <label for="wm-age">
@@ -470,6 +480,7 @@
           </div>
           <button type="button" class="catalogue-locked-change" :aria-label="t.changeWhisky" :title="t.changeWhisky" @click="cataloguePicked = null">↩</button>
         </div>
+        <p v-if="cataloguePicked" class="catalogue-locked-hint">{{ t.catalogueLockedHint }}</p>
         <div v-if="cataloguePicked?.flavor_method === 'web-research'" class="flavor-provenance">
           <span>{{ t.profileResearched(formatDate(cataloguePicked.flavor_researched_at), (cataloguePicked.flavor_sources || []).length) }}</span>
           <a v-for="(src, i) in (cataloguePicked.flavor_sources || []).slice(0, 3)" :key="i" :href="src.url" target="_blank" rel="noopener">{{ src.title || src.url }}</a>
@@ -547,7 +558,7 @@ import { useFeatureRequests } from '../composables/useFeatureRequests.js'
 import { usePhoto } from '../composables/usePhoto.js'
 import { useToast } from '../composables/useToast.js'
 import { useI18n } from '../composables/useI18n.js'
-import { useDialog } from '../composables/useDialog.js'
+import { useDialog, focusFirstIn } from '../composables/useDialog.js'
 import { useConfirm } from '../composables/useConfirm.js'
 import { track } from '../lib/analytics.js'
 import CatalogueSearch from './CatalogueSearch.vue'
@@ -567,7 +578,16 @@ const props = defineProps({
 })
 const emit  = defineEmits(['saved', 'close', 'share', 'log-existing'])
 
-const { insertWhisky, updateWhisky, logDram, getDramLogs } = useWhiskies()
+const { insertWhisky, updateWhisky, logDram, getDramLogs, whiskies } = useWhiskies()
+// Catalogue entries the user already owns, so scan matches offer "log another
+// dram" instead of failing as a duplicate after the form is filled.
+const ownedByCatalogueId = computed(() => {
+  const map = {}
+  for (const w of whiskies.value) {
+    if (w.catalogue_id && w.list !== 'trash') map[w.catalogue_id] = w
+  }
+  return map
+})
 const { pendingBlob, previewUrl, compressedKb, clearPhoto, loadExisting, uploadPhoto } = usePhoto()
 const { toast } = useToast()
 const { t } = useI18n()
@@ -585,6 +605,7 @@ const scanMode        = ref(false)
 const dramLogOpen        = ref(false)
 const dramLogs           = ref([])
 const dramLogsLoading    = ref(false)
+const dramLogsFailed     = ref(false)
 const dramSectionExpanded = ref(false)
 
 const backdropEl = ref(null)
@@ -655,12 +676,34 @@ function openPriceSearch() {
 
 function switchToEdit() {
   inViewMode.value = false
+  // The Edit button that had focus is unmounted by the switch — move focus
+  // into the form instead of letting it fall back to <body>.
+  nextTick(() => focusFirstIn(backdropEl.value))
 }
 
 function openDramLog() {
   dramLogOpen.value = true
   if (!dramForm.tasted_at) {
     dramForm.tasted_at = localDateISO()
+  }
+  nextTick(() => {
+    const root = quickLogOverlayOpen.value ? quicklogEl.value : backdropEl.value
+    root?.querySelector('#ql-dram-date, #dl-dram-date, input, textarea, select')?.focus()
+  })
+}
+
+async function loadDramHistory() {
+  if (!props.editing?.id) { dramLogs.value = []; return }
+  dramLogsLoading.value = true
+  dramLogsFailed.value = false
+  try {
+    dramLogs.value = await getDramLogs(props.editing.id)
+  } catch (e) {
+    console.error('load dram logs failed:', e)
+    dramLogsFailed.value = true
+    dramLogs.value = []
+  } finally {
+    dramLogsLoading.value = false
   }
 }
 
@@ -752,22 +795,22 @@ onMounted(async () => {
   }
   dramLogOpen.value = !!props.quickLog
 
-  if (props.editing?.id && (props.editing?.list || props.list) === 'journal') {
-    dramLogsLoading.value = true
-    try {
-      dramLogs.value = await getDramLogs(props.editing.id)
-    } catch {
-      dramLogs.value = []
-    } finally {
-      dramLogsLoading.value = false
-    }
-  }
-
-  if (props.editing?.id && props.quickLog) {
+  // Quick-log opens straight into a nested overlay: put focus in its first
+  // field immediately (not after the dram-history request resolves), otherwise
+  // focus sits on a control behind the overlay while the network is slow.
+  if (quickLogOverlayOpen.value) {
+    await nextTick()
+    quicklogEl.value?.querySelector('input, textarea, select')?.focus()
+    restoreDraft()
+  } else if (props.editing?.id && props.quickLog) {
     restoreDraft()
   }
 
   initialFormJson = JSON.stringify(form)
+
+  if (props.editing?.id && (props.editing?.list || props.list) === 'journal') {
+    await loadDramHistory()
+  }
 })
 
 watch(() => props.editing, (newVal, oldVal) => {
@@ -775,7 +818,7 @@ watch(() => props.editing, (newVal, oldVal) => {
     Object.assign(form, newVal)
     loadExisting(newVal.photo_url || null)
     if (newVal.id && (newVal.list || props.list) === 'journal') {
-      getDramLogs(newVal.id).then(logs => dramLogs.value = logs).catch(() => dramLogs.value = [])
+      loadDramHistory()
     }
   }
 }, { deep: false })
@@ -812,13 +855,23 @@ async function saveDram() {
     dramForm.tasted_at = localDateISO()
     dramForm.rating = 0
     dramForm.notes = ''
-    dramLogs.value = await getDramLogs(props.editing.id)
+    await loadDramHistory()
+    // Quick-log was opened from a card's "+ Log dram" button: the user asked
+    // for a quick log, not to be left inside the full edit/view modal.
+    if (props.quickLog) emit('close')
   } catch (e) {
     console.error('saveDram failed:', e)
-    toast('⚠ ' + t.value.saveFailed)
+    toast('⚠ ' + saveErrorMessage(e))
   } finally {
     dramSaving.value = false
   }
+}
+
+function saveErrorMessage(e) {
+  const msg = String(e?.message || '').toLowerCase()
+  if (e?.code === 'timeout' || msg.includes('timed out')) return t.value.requestTimedOut
+  if (msg.includes('failed to fetch') || msg.includes('networkerror') || msg.includes('network request failed')) return t.value.networkError
+  return t.value.saveFailed
 }
 
 async function saveDramFromQuickLog() {
@@ -894,6 +947,7 @@ function onCataloguePick(entry) {
 
   // Picking a whisky isn't an edit: only warn about changes made after this.
   initialFormJson = JSON.stringify(form)
+  nextTick(() => focusFirstIn(backdropEl.value))
 }
 
 async function save() {
@@ -939,7 +993,7 @@ async function save() {
     if (e?.code === 'already-exists') {
       toast('⚠ ' + t.value.alreadyExists(e.existingName || form.name, e.existingList === 'journal' ? t.value.journal : t.value.wishlist))
     } else {
-      toast('⚠ ' + (e?.message || t.value.saveFailed))
+      toast('⚠ ' + saveErrorMessage(e))
     }
   } finally {
     saving.value = false
@@ -1493,6 +1547,34 @@ async function save() {
   flex-shrink: 0;
 }
 .catalogue-locked-change:hover { opacity: 1; }
+.cs-owned {
+  margin-top: 3px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--amber-light);
+}
+.catalogue-locked-hint {
+  margin: 0 20px 12px;
+  font-size: 0.72rem;
+  line-height: 1.5;
+  color: var(--peat-light);
+}
+.dram-history-error {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 0.75rem;
+  color: var(--danger);
+  padding: 4px 0 10px;
+}
+@media (pointer: coarse) {
+  .catalogue-locked-change { min-width: 40px; min-height: 40px; }
+  .reset-btn { min-width: 40px; min-height: 40px; }
+  .price-range-btn { min-height: 40px; }
+  .btn-log-dram { min-height: 40px; }
+  .quicklog-close { min-width: 40px; min-height: 40px; }
+}
 .flavor-provenance { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; margin: 0 0 12px; font-size: 0.78rem; color: var(--text-secondary); }
 .flavor-provenance a { color: var(--amber-light); }
 .profile-wrong-btn { background: none; border: none; color: var(--amber-light); font: inherit; cursor: pointer; text-decoration: underline; padding: 0; }

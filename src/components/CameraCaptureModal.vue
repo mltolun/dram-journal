@@ -5,10 +5,7 @@
         <div class="camera-capture-head">
           <div>
             <div class="camera-capture-title">{{ title }}</div>
-            <div class="camera-capture-subtitle">
-              <template v-if="errorMsg">{{ errorMsg }}</template>
-              <template v-else>{{ subtitle }}</template>
-            </div>
+            <div class="camera-capture-subtitle">{{ subtitle }}</div>
           </div>
           <button type="button" class="camera-capture-close" ref="closeBtn" @click="close" :aria-label="t.cameraCloseAria">
             <XIcon :size="18" />
@@ -24,6 +21,7 @@
             autoplay
             playsinline
             muted
+            @loadedmetadata="videoReady = true"
           ></video>
           <div v-if="!errorMsg && starting" class="camera-capture-status" role="status">{{ t.cameraOpening }}</div>
           <div v-else-if="errorMsg" class="camera-capture-status" role="alert">{{ errorMsg }}</div>
@@ -34,7 +32,7 @@
             v-if="!errorMsg"
             type="button"
             class="camera-capture-button primary"
-            :disabled="starting"
+            :disabled="starting || !videoReady"
             @click="capturePhoto"
           >
             {{ t.cameraCapture }}
@@ -74,10 +72,14 @@ const modalRef = ref(null)
 const closeBtn = ref(null)
 const streamRef = ref(null)
 const starting = ref(false)
+const videoReady = ref(false)
 const errorMsg = ref('')
 
 let popDialog = null
 let previouslyFocused = null
+// Generation token: a getUserMedia() promise that resolves after the modal
+// closed or reopened must stop its stream instead of leaking a live camera.
+let generation = 0
 
 watch(() => props.modelValue, async (isOpen) => {
   if (isOpen) {
@@ -115,6 +117,7 @@ async function startCamera() {
   starting.value = true
   errorMsg.value = ''
   stopCamera()
+  const gen = generation
 
   try {
     const stream = await navigator.mediaDevices.getUserMedia({
@@ -126,23 +129,35 @@ async function startCamera() {
       audio: false,
     })
 
+    // Modal closed/reopened (or unmounted) while permission was pending.
+    if (gen !== generation || !props.modelValue) {
+      stream.getTracks().forEach(track => track.stop())
+      return
+    }
+
     streamRef.value = stream
     if (videoRef.value) {
       videoRef.value.srcObject = stream
-      await videoRef.value.play().catch(() => {})
+      await videoRef.value.play().catch((err) => {
+        if (err?.name !== 'AbortError' && gen === generation) {
+          errorMsg.value = t.value.cameraUnavailable
+        }
+      })
     }
   } catch (error) {
     console.error('[camera] failed to start stream', error)
-    errorMsg.value = t.value.cameraUnavailable
+    if (gen === generation) errorMsg.value = t.value.cameraUnavailable
   } finally {
-    starting.value = false
+    if (gen === generation) starting.value = false
   }
 }
 
 function stopCamera() {
+  generation++
   streamRef.value?.getTracks().forEach(track => track.stop())
   streamRef.value = null
   if (videoRef.value) videoRef.value.srcObject = null
+  videoReady.value = false
 }
 
 function close() {
@@ -152,20 +167,36 @@ function close() {
 function capturePhoto() {
   const video = videoRef.value
   if (!video || !video.videoWidth || !video.videoHeight) {
-    errorMsg.value = t.value.cameraUnavailable
+    // Metadata not ready yet is not a fatal error — the button stays disabled
+    // until 'loadedmetadata' fires; just ignore a stray activation.
     return
   }
 
+  // Match the on-screen preview (object-fit: cover) so the saved photo is
+  // exactly the framing the user approved.
+  const videoWidth = video.videoWidth
+  const videoHeight = video.videoHeight
+  const rect = video.getBoundingClientRect()
+  const targetAspect = rect.width > 0 && rect.height > 0 ? rect.width / rect.height : videoWidth / videoHeight
+  let srcX = 0, srcY = 0, srcW = videoWidth, srcH = videoHeight
+  if (videoWidth / videoHeight > targetAspect) {
+    srcW = videoHeight * targetAspect
+    srcX = (videoWidth - srcW) / 2
+  } else {
+    srcH = videoWidth / targetAspect
+    srcY = (videoHeight - srcH) / 2
+  }
+
   const canvas = document.createElement('canvas')
-  canvas.width = video.videoWidth
-  canvas.height = video.videoHeight
+  canvas.width = Math.round(srcW)
+  canvas.height = Math.round(srcH)
   const context = canvas.getContext('2d')
   if (!context) {
     errorMsg.value = t.value.cameraProcessFailed
     return
   }
 
-  context.drawImage(video, 0, 0, canvas.width, canvas.height)
+  context.drawImage(video, srcX, srcY, srcW, srcH, 0, 0, canvas.width, canvas.height)
   canvas.toBlob((blob) => {
     if (!blob) {
       errorMsg.value = t.value.cameraCaptureFailed
@@ -192,6 +223,9 @@ function capturePhoto() {
 }
 .camera-capture-modal {
   width: min(100%, 420px);
+  max-height: calc(100vh - 36px);
+  max-height: calc(100dvh - 36px);
+  overflow-y: auto;
   border-radius: 20px;
   background: var(--bg-card);
   border: 1px solid var(--border);
@@ -216,8 +250,8 @@ function capturePhoto() {
   color: var(--text-muted);
 }
 .camera-capture-close {
-  width: 36px;
-  height: 36px;
+  width: 40px;
+  height: 40px;
   border-radius: 999px;
   border: 1px solid var(--border);
   background: var(--bg-input);
@@ -233,10 +267,19 @@ function capturePhoto() {
   position: relative;
   margin-top: 14px;
   aspect-ratio: 3 / 4;
+  max-height: 58vh;
+  max-height: 58dvh;
+  min-height: 180px;
   overflow: hidden;
   border-radius: 16px;
   background: #090909;
   border: 1px solid var(--border);
+}
+/* Landscape phones: keep the capture/cancel buttons on screen. */
+@media (orientation: landscape) and (max-height: 520px) {
+  .camera-capture-stage { aspect-ratio: auto; height: 38vh; min-height: 120px; }
+  .camera-capture-modal { padding: 12px; }
+  .camera-capture-actions { margin-top: 10px; }
 }
 .camera-capture-stage.is-error {
   background: var(--danger-soft);

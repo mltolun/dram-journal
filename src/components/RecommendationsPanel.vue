@@ -13,7 +13,7 @@
     </div>
 
     <div class="recs-grid">
-      <div v-for="(rec, i) in visibleRecs" :key="i" class="wcard rec-card">
+      <div v-for="rec in visibleRecs" :key="recKey(rec)" class="wcard rec-card">
 
         <img v-if="rec.photo_url" :src="rec.photo_url" :alt="rec.name" class="wcard-photo" loading="lazy" decoding="async">
 
@@ -40,8 +40,8 @@
         </div>
 
         <div class="wcard-actions">
-          <button class="wcard-btn" @click="addToWishlist(rec, i)" :disabled="addedIds.has(i) || addingIds.has(i)" :aria-busy="addingIds.has(i)">
-            <CheckIcon v-if="addedIds.has(i)" :size="11" aria-hidden="true" /><HeartIcon v-else :size="11" aria-hidden="true" /> {{ addedIds.has(i) ? t.added : (addingIds.has(i) ? t.adding : t.addToWishlistBtn) }}
+          <button class="wcard-btn" @click="addToWishlist(rec)" :disabled="addedIds.has(recKey(rec)) || addingIds.has(recKey(rec))" :aria-busy="addingIds.has(recKey(rec))">
+            <CheckIcon v-if="addedIds.has(recKey(rec))" :size="11" aria-hidden="true" /><HeartIcon v-else :size="11" aria-hidden="true" /> {{ addedIds.has(recKey(rec)) ? t.added : (addingIds.has(recKey(rec)) ? t.adding : t.addToWishlistBtn) }}
           </button>
           <button class="wcard-btn" @click="dismissRec(rec)">{{ t.dismissRecommendation }}</button>
         </div>
@@ -65,7 +65,7 @@ import { ATTRS, DEFAULTS } from '../lib/constants.js'
 import { Heart as HeartIcon, Check as CheckIcon, Sparkles as SparklesIcon } from 'lucide-vue-next'
 
 const { insertWhisky } = useWhiskies()
-const { toast } = useToast()
+const { toast, toastAction } = useToast()
 const { t } = useI18n()
 
 const recommendations = ref([])
@@ -78,23 +78,40 @@ const recsError       = ref(false)
 const dismissedNames = ref(new Set())
 const visibleRecs = computed(() => recommendations.value.filter(r => !dismissedNames.value.has(r.name)))
 
+// Stable identity per recommendation (catalogue id, else name+distillery) —
+// keying Added state by list index corrupted it whenever a card was dismissed.
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+function recKey(rec) {
+  return rec?.catalogue_id ? `c:${rec.catalogue_id}` : `n:${String(rec?.name || '').toLowerCase()}|${String(rec?.distillery || '').toLowerCase()}`
+}
+
 // Feedback loop: every shown/added/dismissed pick is recorded so the
 // weekly job never repeats itself and can measure add-rate.
 async function logImpression(rec, action) {
   if (!currentUser.value || !rec?.catalogue_id) return
-  try {
-    await sb.from('rec_impressions').insert({
-      user_id: currentUser.value.id,
-      catalogue_id: rec.catalogue_id,
-      whisky_name: rec.name,
-      action,
-    })
-  } catch { /* table may not exist yet (migration pending) — never block UI */ }
+  // Guard against legacy non-uuid ids: sending one 400s against the uuid
+  // column (and spams the console on every wishlist visit).
+  if (!UUID_RE.test(String(rec.catalogue_id))) return
+  const { error } = await sb.from('rec_impressions').insert({
+    user_id: currentUser.value.id,
+    catalogue_id: rec.catalogue_id,
+    whisky_name: rec.name,
+    action,
+  })
+  if (error) console.error('rec_impressions insert failed:', error.message)
 }
 
 function dismissRec(rec) {
   dismissedNames.value = new Set([...dismissedNames.value, rec.name])
   logImpression(rec, 'dismissed_other')
+  toastAction(t.value.dismissRecommendation, {
+    actionLabel: t.value.undo,
+    onAction: () => {
+      const next = new Set(dismissedNames.value)
+      next.delete(rec.name)
+      dismissedNames.value = next
+    },
+  })
 }
 
 const generatedDate = computed(() => {
@@ -131,9 +148,10 @@ async function load() {
 
 onMounted(load)
 
-async function addToWishlist(rec, index) {
-  if (addingIds.value.has(index) || addedIds.value.has(index)) return
-  addingIds.value = new Set([...addingIds.value, index])
+async function addToWishlist(rec) {
+  const key = recKey(rec)
+  if (addingIds.value.has(key) || addedIds.value.has(key)) return
+  addingIds.value = new Set([...addingIds.value, key])
   try {
     // Use catalogue_id + photo_url already enriched by the generate script.
     // Only fall back to a live lookup when the payload is missing them (e.g.
@@ -142,12 +160,13 @@ async function addToWishlist(rec, index) {
     let photoUrl    = rec.photo_url    ?? null
 
     if (!catalogueId) {
-      const { data } = await sb
+      const { data, error: lookupErr } = await sb
         .from('catalogue')
         .select('id, photo_url')
         .ilike('name', rec.name.trim())
         .eq('distillery', rec.distillery || '')
         .maybeSingle()
+      if (lookupErr) console.error('recommendation catalogue lookup failed:', lookupErr.message)
       catalogueId = data?.id        ?? null
       photoUrl    = data?.photo_url ?? null
     }
@@ -166,14 +185,15 @@ async function addToWishlist(rec, index) {
       list:         'wishlist',
       ...Object.fromEntries(ATTRS.map(a => [a, rec[a] ?? DEFAULTS[a]])),
     })
-    addedIds.value = new Set([...addedIds.value, index])
+    addedIds.value = new Set([...addedIds.value, key])
     logImpression({ ...rec, catalogue_id: catalogueId }, 'added')
     toast(t.value.whiskyAdded(rec.name))
   } catch (e) {
     console.error('add recommendation to wishlist failed:', e)
-    toast('⚠ ' + t.value.actionFailed)
+    if (e?.code === 'already-exists') addedIds.value = new Set([...addedIds.value, key])
+    toast('⚠ ' + (e?.code === 'already-exists' ? t.value.alreadyInCollection : t.value.actionFailed))
   } finally {
-    addingIds.value = new Set([...addingIds.value].filter(i => i !== index))
+    addingIds.value = new Set([...addingIds.value].filter(i => i !== key))
   }
 }
 </script>

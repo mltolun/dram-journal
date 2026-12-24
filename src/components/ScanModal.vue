@@ -1,10 +1,10 @@
 <template>
-  <div class="modal-backdrop open" ref="rootEl" role="dialog" aria-modal="true" :aria-label="t.scanBottle" @click.self="$emit('close')">
+  <div class="modal-backdrop open" ref="rootEl" role="dialog" aria-modal="true" :aria-label="t.scanBottle" @click.self="requestClose">
     <div class="modal scan-modal">
 
       <div class="modal-header">
         <div class="modal-title">{{ t.scanBottle }}</div>
-        <button class="modal-close" :aria-label="t.close" @click="$emit('close')"><XIcon :size="14" /></button>
+        <button class="modal-close" :aria-label="t.close" :disabled="saving" @click="requestClose"><XIcon :size="14" aria-hidden="true" /></button>
       </div>
 
       <!-- Step 1: pick image -->
@@ -25,6 +25,7 @@
           </div>
         </div>
         <div v-if="quotaReached" class="scan-quota scan-quota--exceeded" role="alert">{{ t.dailyLimitReached(DAILY_CAP) }}</div>
+        <div v-else-if="quotaUnknown" class="scan-quota">{{ t.scanQuotaUnknown }}</div>
         <div v-else class="scan-quota">{{ t.scansRemaining(Math.max(0, DAILY_CAP - scansToday), DAILY_CAP) }}</div>
 
         <input ref="galleryInput" type="file" accept="image/*" style="display:none" @change="onFileChange" />
@@ -104,6 +105,7 @@
         <!-- Catalogue matches -->
         <template v-else>
           <div v-if="catalogue.searching.value" class="scan-cat-searching" role="status">{{ t.searching || 'Searching catalogue…' }}</div>
+          <div v-else-if="catalogue.searchError.value" class="scan-cat-none" role="alert">{{ t.loadFailed }}</div>
           <template v-else-if="catalogue.results.value.length">
             <div class="scan-cat-hint">{{ t.scanMatchHint || 'Select the matching bottle:' }}</div>
             <div class="scan-cat-list">
@@ -181,7 +183,7 @@
 </template>
 
 <script setup>
-import { ref, computed } from 'vue'
+import { ref, computed, onBeforeUnmount } from 'vue'
 import { DEFAULTS, ATTRS } from '../lib/constants.js'
 import { sb } from '../lib/supabase.js'
 import { currentUser } from '../composables/useAuth.js'
@@ -221,15 +223,33 @@ let scanAbort = null                // AbortController for the in-flight scan
 const cataloguePicked = ref(null)  // set when user picks from catalogue matches
 
 const rootEl = ref(null)
-useDialog(rootEl, { onClose: () => emit('close') })
+useDialog(rootEl, { onClose: requestClose })
+
+// Closing during analyse aborts the request; closing during save is ignored
+// so an in-flight insert can still report its result instead of vanishing.
+function requestClose() {
+  if (saving.value) return
+  if (scanAbort) {
+    scanAbort.abort()
+    scanAbort = null
+  }
+  emit('close')
+}
+
+onBeforeUnmount(() => {
+  // Drop any pending request/compression so a late result can't write state
+  // into an unmounted component or burn quota after the user left.
+  if (scanAbort) {
+    scanAbort.abort()
+    scanAbort = null
+  }
+  loadToken++
+})
 
 const DAILY_CAP = 20
 
 // ── Model selection ───────────────────────────────────────────────────────────
-// Toggle between: 'gemma'  → Gemma 4 26B (file-upload path)
-//                 'gemini' → Gemini 3.1 Flash Lite (inline b64 path)
-const ACTIVE_MODEL = 'gemma' // 'gemma' | 'gemini'
-
+const ACTIVE_MODEL = 'gemma'
 const MODEL_LABELS = {
   gemma:  'Gemma 4 26B',
   gemini: 'Gemini 3.1 Flash Lite',
@@ -246,6 +266,10 @@ const galleryInput = ref(null)
 const cameraInput  = ref(null)
 const showCameraModal = ref(false)
 const scansToday = ref(0)
+const quotaUnknown = ref(false)
+// Generation token for loadFile(): a retake must not be overwritten by an
+// earlier photo whose compression finishes later.
+let loadToken = 0
 
 const EDGE_FN_URL = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/gemini-proxy`
 
@@ -263,9 +287,12 @@ async function fetchScansToday() {
       .eq('user_id', currentUser.value.id)
       .gte('created_at', today)
     if (error) throw error
+    quotaUnknown.value = false
     scansToday.value = count ?? 0
   } catch (e) {
     console.error('[Scan] could not load daily quota:', e)
+    // Don't claim the full daily allowance when the count couldn't be read.
+    quotaUnknown.value = true
   }
 }
 
@@ -291,6 +318,7 @@ const displayResult = computed(() => {
 })
 
 function reset() {
+  loadToken++   // invalidate any pending FileReader/compression from the previous take
   step.value       = 'pick'
   previewSrc.value = null
   imageFile.value  = null
@@ -298,6 +326,7 @@ function reset() {
   result.value     = {}
   errorMsg.value   = ''
   cataloguePicked.value = null
+  catalogue.clear()   // no stale matches from the previous scan
   imageReady.value = false
   rating.value     = 0
   notes.value      = ''
@@ -318,20 +347,23 @@ function onFileChange(e) {
 }
 
 function loadFile(file) {
+  const token = ++loadToken
   imageReady.value = false
   imageMime.value = 'image/jpeg' // always JPEG after compression
   const reader = new FileReader()
-  reader.onload = (ev) => { previewSrc.value = ev.target.result }
+  reader.onload = (ev) => { if (token === loadToken) previewSrc.value = ev.target.result }
   reader.readAsDataURL(file)
 
   // Compress to max 1024px / 0.82 quality before sending to AI
   // This significantly reduces token usage while keeping labels readable
   compressImage(file, 1024, 0.82).then(({ blob, dataUrl, kb }) => {
+    if (token !== loadToken) return   // a newer take replaced this one
     imageFile.value = new File([blob], 'scan.jpg', { type: 'image/jpeg' })
     imageB64.value  = dataUrl.split(',')[1]
     imageReady.value = true
     console.debug(`[scan] compressed to ${kb}KB`)
   }).catch((e) => {
+    if (token !== loadToken) return
     console.error('[scan] image compression failed:', e)
     errorMsg.value = e?.message || t.value.imageProcessing
     step.value = 'error'
@@ -398,13 +430,6 @@ async function callGemma() {
   return text || ''
 }
 
-async function callGeminiFlashLite() {
-  const { text } = await edgeCall({
-    action: 'generate-inline', model: 'gemini-3.1-flash-lite-preview',
-    imageB64: imageB64.value, imageMime: imageMime.value,
-  })
-  return text || ''
-}
 function handleApiError(status, data) {
   const msg = data.error?.message || data.error || 'API error'
 
@@ -417,34 +442,17 @@ function handleApiError(status, data) {
   })
 
   // User-facing messages — simplified, no internal detail
+  const lowerMsg = String(msg).toLowerCase()
+  // A 400 about the image is fixable by the user (clearer photo), not a config error.
+  if (status === 400 && /image|decode|mime|media/.test(lowerMsg))
+    throw new Error(t.value.scanErrLabel)
   if (status === 400 || status === 403)
     throw new Error(t.value.scanErrConfig)
-  if (status === 429 || String(msg).toLowerCase().includes('quota'))
+  if (status === 429 || lowerMsg.includes('quota'))
     throw new Error(t.value.scanErrQuota)
   if (status === 503 || status === 500)
     throw new Error(t.value.scanErrModel)
   throw new Error(t.value.scanErrGeneric)
-}
-
-// Build a multipart/related body for the file upload
-async function buildMultipartBody(file) {
-  const meta = JSON.stringify({ file: { display_name: 'bottle' } })
-  const boundary = 'dj_boundary'
-  const enc = new TextEncoder()
-  const fileBytes = await file.arrayBuffer()
-
-  const parts = [
-    enc.encode(`--${boundary}\r\nContent-Type: application/json\r\n\r\n${meta}\r\n`),
-    enc.encode(`--${boundary}\r\nContent-Type: ${file.type}\r\n\r\n`),
-    new Uint8Array(fileBytes),
-    enc.encode(`\r\n--${boundary}--`),
-  ]
-
-  const total = parts.reduce((n, p) => n + p.byteLength, 0)
-  const merged = new Uint8Array(total)
-  let offset = 0
-  for (const p of parts) { merged.set(p, offset); offset += p.byteLength }
-  return merged
 }
 
 // ── Parse & build result ──────────────────────────────────────────────────────
@@ -563,7 +571,7 @@ async function analyse() {
   // Don't leave the spinner up forever on a dead connection.
   const timeout = setTimeout(() => abort.abort('timeout'), 45000)
   try {
-    const text = ACTIVE_MODEL === 'gemma' ? await callGemma() : await callGeminiFlashLite()
+    const text = await callGemma()
     // Diagnostic: always log raw model output so response format issues are visible in console
     console.debug('[Scan] raw model response', { model: MODEL_LABELS[ACTIVE_MODEL], length: text.length, preview: text.slice(0, 300) })
     if (abort.signal.aborted) return
@@ -630,16 +638,17 @@ async function analyse() {
   }
 }
 
-// Keep the user's own bottle photo when the catalogue has none for this whisky.
+// Upload the user's own bottle photo. Failures are reported to the caller so
+// a saved entry missing its photo is never silent.
 async function uploadScanPhoto(id) {
-  if (!imageFile.value) return null
+  if (!imageFile.value) return { url: null, failed: false }
   try {
     const { blob } = await compressImage(imageFile.value, 600, 0.78)
     pendingBlob.value = blob
-    return await uploadPhoto(id)
+    return { url: await uploadPhoto(id), failed: false }
   } catch (e) {
     console.error('[Scan] photo upload failed (saving without photo):', e)
-    return null
+    return { url: null, failed: true }
   }
 }
 
@@ -665,12 +674,21 @@ function reviewAndEdit() {
 }
 
 async function save() {
+  if (saving.value) return
   saving.value = true
   try {
     const id = Date.now()
     const picked = cataloguePicked.value
     const isJournal = props.list === 'journal'
-    const photoUrl = picked?.photo_url || (isJournal ? await uploadScanPhoto(id) : null)
+    // Prefer the catalogue photo when a catalogue entry was picked; otherwise
+    // keep the user's own captured photo (journal and wishlist alike).
+    let photoUrl = picked?.photo_url || null
+    let photoFailed = false
+    if (!photoUrl) {
+      const upload = await uploadScanPhoto(id)
+      photoUrl = upload.url
+      photoFailed = upload.failed
+    }
 
     const record = await insertWhisky({
       id,
@@ -694,10 +712,16 @@ async function save() {
 
     emit('close')
     emit('saved', record)
+    // After the parent's "added" toast so the missing photo isn't masked.
+    if (photoFailed) toast(t.value.photoUploadFailed)
   } catch (e) {
     console.error('[Scan] save failed:', e)
-    // Duplicate entries come back with a readable message of their own.
-    toast('⚠ ' + (/already in your/.test(e?.message || '') ? e.message : t.value.saveFailed))
+    if (e?.code === 'already-exists') {
+      toast('⚠ ' + (e?.message || t.value.alreadyInCollection))
+    } else {
+      const msg = String(e?.message || '').toLowerCase()
+      toast('⚠ ' + (msg.includes('failed to fetch') ? t.value.networkError : t.value.saveFailed))
+    }
   } finally {
     saving.value = false
   }
@@ -734,7 +758,7 @@ async function save() {
   outline: none;
   resize: vertical;
 }
-.scan-notes:focus { border-color: var(--amber); }
+.scan-notes:focus { border-color: var(--amber); box-shadow: 0 0 0 3px rgba(200,130,42,0.35); }
 .scan-source-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -883,19 +907,6 @@ async function save() {
   font-size: 0.85rem;
   color: var(--text-primary);
   text-align: right;
-}
-
-.scan-notes {
-  font-family: 'Inter', sans-serif;
-  font-size: 0.78rem;
-  color: var(--peat-light);
-  font-style: italic;
-  line-height: 1.6;
-  margin-bottom: 1rem;
-  padding: 10px 14px;
-  background: var(--bg-card);
-  border-radius: 8px;
-  border: 0.5px solid var(--border);
 }
 
 .scan-error {

@@ -75,7 +75,7 @@
         class="sidebar-nav-item"
         :class="{ active: statsOpen }"
         @click="statsOpen = true"
-        :aria-current="statsOpen ? 'page' : undefined"
+        :aria-expanded="statsOpen"
       >
         <BarChart2Icon :size="15" aria-hidden="true" />
         <span class="sidebar-nav-label"><span class="nav-label-full">{{ t.statsTitle }}</span><span class="nav-label-short">{{ t.statsShort }}</span></span>
@@ -114,7 +114,7 @@
   <!-- ── Mobile "More" popover — Teleported to body so it escapes sidebar clipping ── -->
   <Teleport to="body">
     <transition name="more-pop">
-      <div v-if="moreOpen" class="mobile-more-popover" ref="popoverEl" role="menu" :aria-label="t.moreOptions" :style="popoverStyle" @keydown="onPopoverKeydown">
+      <div v-if="moreOpen" class="mobile-more-popover" ref="popoverEl" role="menu" :aria-label="t.moreOptions" :style="popoverStyle" @keydown="onPopoverKeydown" @focusout="onPopoverFocusOut">
         <button class="mobile-more-item" role="menuitem" @click="subsOpen = true; moreOpen = false">
           <UserPlusIcon :size="14" aria-hidden="true" />
           <span>{{ t.friendsFollowers }}</span>
@@ -197,6 +197,13 @@ async function toggleMore() {
       await nextTick()
       popoverEl.value?.querySelector('.mobile-more-item')?.focus()
     }
+  }
+}
+
+function onPopoverFocusOut(e) {
+  // Tabbing past the last item (or back to the trigger) closes the popover.
+  if (moreOpen.value && e.relatedTarget && e.relatedTarget !== moreBtn.value && !popoverEl.value?.contains(e.relatedTarget)) {
+    moreOpen.value = false
   }
 }
 

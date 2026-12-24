@@ -2,12 +2,13 @@
   <div class="auth-box">
     <div class="auth-logo">The <span>Dram</span> Journal</div>
     <div class="auth-tagline">{{ t.brandSub }}</div>
-    <div class="auth-tabs" role="tablist" :aria-label="t.authTabsLabel">
-      <button class="auth-tab" role="tab" :aria-selected="tab === 'login'" :class="{ active: tab === 'login' }" @click="tab = 'login'">{{ t.signIn }}</button>
-      <button class="auth-tab" role="tab" :aria-selected="tab === 'register'" :class="{ active: tab === 'register' }" @click="tab = 'register'">{{ t.register }}</button>
+    <div class="auth-tabs" role="tablist" :aria-label="t.authTabsLabel" @keydown="onTabKeydown">
+      <button id="auth-tab-login" class="auth-tab" role="tab" :aria-selected="tab === 'login'" :aria-controls="'auth-tabpanel'" :tabindex="tab === 'login' ? 0 : -1" :class="{ active: tab === 'login' }" @click="tab = 'login'">{{ t.signIn }}</button>
+      <button id="auth-tab-register" class="auth-tab" role="tab" :aria-selected="tab === 'register'" :aria-controls="'auth-tabpanel'" :tabindex="tab === 'register' ? 0 : -1" :class="{ active: tab === 'register' }" @click="tab = 'register'">{{ t.register }}</button>
     </div>
     <div v-if="error"   class="auth-msg auth-error" role="alert">{{ error }}</div>
     <div v-if="success" class="auth-msg auth-success" role="status">{{ success }}</div>
+    <div id="auth-tabpanel" role="tabpanel" :aria-labelledby="tab === 'login' ? 'auth-tab-login' : 'auth-tab-register'">
     <div class="form-row">
       <label for="auth-email">{{ t.emailAddress }}</label>
       <input id="auth-email" type="email" v-model="email" placeholder="you@email.com" autocomplete="email" inputmode="email" autocapitalize="off" @keydown.enter="submit">
@@ -34,16 +35,17 @@
     <button class="btn-auth" :disabled="loading" :aria-busy="loading" @click="submit">
       {{ loading ? (tab === 'login' ? t.signingIn : t.creatingAccount) : (tab === 'login' ? t.signIn : t.createAccount) }}
     </button>
-    <button v-if="resendEmail" type="button" class="forgot-link auth-resend" :disabled="resending || resent" @click="resend">
+    </div>
+    <button v-if="resendEmail || (tab === 'register' && email.trim())" type="button" class="forgot-link auth-resend" :disabled="resending || resent" @click="resend">
       {{ resent ? t.confirmationResent : (resending ? t.sending : t.resendConfirmation) }}
     </button>
-    <button v-if="tab === 'login'" type="button" class="forgot-link" @click="forgot">{{ t.forgotPassword }}</button>
+    <button v-if="tab === 'login'" type="button" class="forgot-link" :disabled="forgotBusy" :aria-busy="forgotBusy" @click="forgot">{{ t.forgotPassword }}</button>
     <RouterLink to="/" class="forgot-link" style="text-decoration:none;">{{ t.backToJournalBtn }}</RouterLink>
   </div>
 </template>
 
 <script setup>
-import { ref } from 'vue'
+import { ref, watch } from 'vue'
 import { Eye as EyeIcon, EyeOff as EyeOffIcon } from 'lucide-vue-next'
 import { useAuth } from '../composables/useAuth.js'
 import { MIN_PASSWORD_LENGTH } from '../lib/constants.js'
@@ -64,8 +66,21 @@ const resendEmail = ref('')
 const resending   = ref(false)
 const resent      = ref(false)
 const loading   = ref(false)
+const forgotBusy = ref(false)
 const error     = ref('')
 const success   = ref('')
+
+// A later route-query change (e.g. a redirect to ?auth=register while mounted)
+// should still switch the visible tab.
+watch(() => props.initialTab, (v) => { if (v === 'login' || v === 'register') tab.value = v })
+
+// WAI-ARIA tabs pattern: Left/Right arrows move between Sign in / Register.
+function onTabKeydown(e) {
+  if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
+  e.preventDefault()
+  tab.value = tab.value === 'login' ? 'register' : 'login'
+  document.getElementById(tab.value === 'login' ? 'auth-tab-login' : 'auth-tab-register')?.focus()
+}
 
 // Map raw Supabase auth errors to friendly, translated messages
 function friendlyAuthError(e) {
@@ -77,26 +92,30 @@ function friendlyAuthError(e) {
   if (lower.includes('rate limit')) return t.value.tooManyAttempts
   if (lower.includes('password should be at least')) return t.value.passwordTooShort
   if (lower.includes('unable to validate email') || lower.includes('invalid email')) return t.value.invalidEmail
+  if (e?.code === 'timeout' || lower.includes('timed out')) return t.value.requestTimedOut
+  if (lower.includes('failed to fetch') || lower.includes('networkerror') || lower.includes('network request failed')) return t.value.networkError
   console.error('Auth error:', e)
   return msg || t.value.genericError
 }
 
 async function submit() {
+  if (loading.value) return
   error.value = ''; success.value = ''
-  if (!email.value || !password.value) { error.value = t.value.fillAllFields; return }
+  const addr = email.value.trim()
+  if (!addr || !password.value) { error.value = t.value.fillAllFields; return }
   if (tab.value === 'register' && password.value.length < MIN_PASSWORD_LENGTH) { error.value = t.value.passwordTooShort; return }
   loading.value = true
   try {
     // The journal itself is loaded by AppView once currentUser is set.
     if (tab.value === 'login') {
       track('auth_submit', { tab: 'login', result: 'attempt' })
-      await signIn(email.value, password.value)
+      await signIn(addr, password.value)
     } else {
-      const data = await signUp(email.value, password.value)
+      const data = await signUp(addr, password.value)
       if (!(data.user && data.session)) {
         // Email confirmation required — guide the user to their inbox, then to login
-        success.value = t.value.accountCreatedFor(email.value)
-        resendEmail.value = email.value
+        success.value = t.value.accountCreatedFor(addr)
+        resendEmail.value = addr
         resent.value = false
         track('email_confirm_required', {})
         password.value = ''
@@ -106,7 +125,7 @@ async function submit() {
     }
   } catch (e) {
     if (String(e?.message || '').toLowerCase().includes('email not confirmed')) {
-      resendEmail.value = email.value
+      resendEmail.value = addr
       resent.value = false
     }
     error.value = friendlyAuthError(e)
@@ -117,11 +136,13 @@ async function submit() {
 }
 
 async function resend() {
-  if (!resendEmail.value || resending.value || resent.value) return
+  const addr = (resendEmail.value || email.value).trim()
+  if (!addr || resending.value || resent.value) return
   resending.value = true
   error.value = ''
   try {
-    await resendConfirmation(resendEmail.value)
+    await resendConfirmation(addr)
+    resendEmail.value = addr
     resent.value = true
     track('confirmation_resent', {})
   } catch (e) {
@@ -132,13 +153,18 @@ async function resend() {
 }
 
 async function forgot() {
-  if (!email.value) { error.value = t.value.enterEmailFirst; return }
+  if (forgotBusy.value) return
+  const addr = email.value.trim()
+  if (!addr) { error.value = t.value.enterEmailFirst; return }
   error.value = ''
+  forgotBusy.value = true
   try {
-    await forgotPassword(email.value)
+    await forgotPassword(addr)
     success.value = t.value.passwordResetSent
   } catch (e) {
     error.value = friendlyAuthError(e)
+  } finally {
+    forgotBusy.value = false
   }
 }
 </script>

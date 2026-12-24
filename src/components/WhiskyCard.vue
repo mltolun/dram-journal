@@ -10,9 +10,9 @@
     :style="selectColor ? `border-color:${selectColor}` : ''"
     @click="isTrash ? null : $emit('view', whisky)"
    >
-     <button v-if="!isWishlist && !isTrash" type="button" class="sel-toggle" :class="{ selected }" @click.stop="$emit('toggle')" :aria-label="t.compare" :aria-pressed="selected" :title="t.compare"><span class="sel-ring" :style="selectColor ? `background:${selectColor};border-color:${selectColor}` : ''"><span v-if="selectColor" class="sel-check" aria-hidden="true">✓</span></span></button>
+     <button v-if="!isWishlist && !isTrash" type="button" class="sel-toggle" :class="{ selected }" @click.stop="$emit('toggle')" :aria-label="`${t.compare}: ${whisky.name}`" :aria-pressed="selected" :title="t.compare"><span class="sel-ring" :style="selectColor ? `background:${selectColor};border-color:${selectColor}` : ''"><span v-if="selectColor" class="sel-check" aria-hidden="true">✓</span></span></button>
 
-    <img class="wcard-photo" :src="cardImage" :alt="whisky.name" loading="lazy">
+    <img class="wcard-photo" :src="cardImage" alt="" loading="lazy">
 
     <div class="wcard-body">
       <div class="wcard-meta-row">
@@ -28,7 +28,8 @@
         </span>
       </div>
       <div class="wcard-distillery">{{ whisky.distillery || '—' }}</div>
-       <button type="button" class="wcard-name-btn" @click.stop="isTrash ? null : $emit('view', whisky)" :aria-label="`${t.viewDram}: ${whisky.name}`">{{ whisky.name }}</button>
+       <span v-if="isTrash" class="wcard-name-btn wcard-name-static">{{ whisky.name }}</span>
+       <button v-else type="button" class="wcard-name-btn" @click.stop="$emit('view', whisky)" :aria-label="`${t.viewDram}: ${whisky.name}`">{{ whisky.name }}</button>
       <div class="wcard-age">{{ ageLabel }}{{ whisky.abv ? ' · ' + whisky.abv + ' abv' : '' }}</div>
       <!-- Flavour bars for journal and wishlist entries -->
       <div v-if="!isTrash" class="wcard-bars">
@@ -44,18 +45,18 @@
 
     <div class="wcard-actions">
       <template v-if="isTrash">
-        <button class="wcard-btn restore" @click.stop="$emit('restore')" :aria-label="t.trashRestore" :data-tooltip="t.trashRestore"><RotateCcwIcon :size="14" aria-hidden="true" /> {{ t.trashRestore }}</button>
-        <button class="wcard-btn del" @click.stop="$emit('delete')" :aria-label="t.deletePermanently" :data-tooltip="t.deletePermanently"><Trash2Icon :size="14" aria-hidden="true" /></button>
+        <button class="wcard-btn restore" @click.stop="$emit('restore')" :aria-label="`${t.trashRestore}: ${whisky.name}`" :data-tooltip="t.trashRestore"><RotateCcwIcon :size="14" aria-hidden="true" /> {{ t.trashRestore }}</button>
+        <button class="wcard-btn del" @click.stop="$emit('delete')" :aria-label="`${t.deletePermanently}: ${whisky.name}`" :data-tooltip="t.deletePermanently"><Trash2Icon :size="14" aria-hidden="true" /></button>
       </template>
       <template v-else-if="isWishlist">
-        <button class="wcard-btn wcard-btn--primary" @click.stop="$emit('move')" :aria-label="t.moveToJournal"><ArrowUpIcon :size="14" aria-hidden="true" /> {{ t.moveToJournal }}</button>
-        <button class="wcard-btn" @click.stop="$emit('share')" :aria-label="t.share" :data-tooltip="t.share"><Share2Icon :size="14" aria-hidden="true" /></button>
-        <button class="wcard-btn del" @click.stop="$emit('delete')" :aria-label="t.deletePermanently" :data-tooltip="t.deletePermanently"><Trash2Icon :size="14" aria-hidden="true" /></button>
+        <button class="wcard-btn wcard-btn--primary" @click.stop="$emit('move')" :aria-label="`${t.moveToJournal}: ${whisky.name}`"><ArrowUpIcon :size="14" aria-hidden="true" /> {{ t.moveToJournal }}</button>
+        <button class="wcard-btn" @click.stop="$emit('share')" :aria-label="`${t.share}: ${whisky.name}`" :data-tooltip="t.share"><Share2Icon :size="14" aria-hidden="true" /></button>
+        <button class="wcard-btn del" @click.stop="$emit('delete')" :aria-label="`${t.deletePermanently}: ${whisky.name}`" :data-tooltip="t.deletePermanently"><Trash2Icon :size="14" aria-hidden="true" /></button>
       </template>
       <template v-else>
-        <button class="wcard-btn wcard-btn--primary" @click.stop="$emit('dram')" :aria-label="t.logAnotherDramShort"><PlusIcon :size="14" aria-hidden="true" /> {{ t.cardLogDram }}</button>
-        <button class="wcard-btn" @click.stop="$emit('share')" :aria-label="t.share" :data-tooltip="t.share"><Share2Icon :size="14" aria-hidden="true" /></button>
-        <button class="wcard-btn del" @click.stop="$emit('delete')" :aria-label="t.moveToTrashBtn" :data-tooltip="t.moveToTrashBtn"><Trash2Icon :size="14" aria-hidden="true" /></button>
+        <button class="wcard-btn wcard-btn--primary" @click.stop="$emit('dram')" :aria-label="`${t.logAnotherDramShort}: ${whisky.name}`"><PlusIcon :size="14" aria-hidden="true" /> {{ t.cardLogDram }}</button>
+        <button class="wcard-btn" @click.stop="$emit('share')" :aria-label="`${t.share}: ${whisky.name}`" :data-tooltip="t.share"><Share2Icon :size="14" aria-hidden="true" /></button>
+        <button class="wcard-btn del" @click.stop="$emit('delete')" :aria-label="`${t.moveToTrashBtn}: ${whisky.name}`" :data-tooltip="t.moveToTrashBtn"><Trash2Icon :size="14" aria-hidden="true" /></button>
       </template>
     </div>
   </div>
@@ -71,7 +72,8 @@
      <span class="wcard-type wcard-row-type" :class="`type-${whisky.type}`">{{ t.types[whisky.type] }}</span>
 
     <div class="wcard-row-info">
-      <button type="button" class="wcard-row-name wcard-name-btn" @click.stop="isTrash ? null : $emit('view', whisky)" :aria-label="`${t.viewDram}: ${whisky.name}`">{{ whisky.name }}</button>
+      <span v-if="isTrash" class="wcard-row-name wcard-name-btn wcard-name-static">{{ whisky.name }}</span>
+      <button v-else type="button" class="wcard-row-name wcard-name-btn" @click.stop="$emit('view', whisky)" :aria-label="`${t.viewDram}: ${whisky.name}`">{{ whisky.name }}</button>
       <span class="wcard-row-meta">{{ whisky.distillery || '—' }} · {{ ageLabel }}{{ whisky.abv ? ' · ' + whisky.abv : '' }}</span>
     </div>
 
@@ -81,23 +83,23 @@
 
     <div class="wcard-row-actions" @click.stop>
       <template v-if="isTrash">
-        <button class="wcard-btn wcard-row-primary" @click="$emit('restore')" :aria-label="t.trashRestore"><RotateCcwIcon :size="11" aria-hidden="true" /></button>
-        <button class="wcard-btn del" @click="$emit('delete')" :aria-label="t.trashDeleteNow"><Trash2Icon :size="11" aria-hidden="true" /></button>
+        <button class="wcard-btn wcard-row-primary" @click="$emit('restore')" :aria-label="`${t.trashRestore}: ${whisky.name}`"><RotateCcwIcon :size="11" aria-hidden="true" /></button>
+        <button class="wcard-btn del" @click="$emit('delete')" :aria-label="`${t.deletePermanently}: ${whisky.name}`"><Trash2Icon :size="11" aria-hidden="true" /></button>
       </template>
       <template v-else-if="isWishlist">
-        <button class="wcard-btn wcard-row-primary" @click="$emit('move')" :aria-label="t.moveToJournal"><ArrowUpIcon :size="11" aria-hidden="true" /></button>
-        <button class="wcard-btn" @click="$emit('share')" :aria-label="t.share"><Share2Icon :size="11" /></button>
-        <button class="wcard-btn del" @click="$emit('delete')" :aria-label="t.trashDeleteNow"><Trash2Icon :size="11" /></button>
+        <button class="wcard-btn wcard-row-primary" @click="$emit('move')" :aria-label="`${t.moveToJournal}: ${whisky.name}`"><ArrowUpIcon :size="11" aria-hidden="true" /></button>
+        <button class="wcard-btn" @click="$emit('share')" :aria-label="`${t.share}: ${whisky.name}`"><Share2Icon :size="11" /></button>
+        <button class="wcard-btn del" @click="$emit('delete')" :aria-label="`${t.deletePermanently}: ${whisky.name}`"><Trash2Icon :size="11" /></button>
       </template>
       <template v-else>
-        <button class="wcard-btn wcard-row-primary" @click="$emit('dram')" :aria-label="t.logAnotherDramShort"><PlusIcon :size="11" /></button>
-        <button class="wcard-btn" @click="$emit('share')" :aria-label="t.share"><Share2Icon :size="11" /></button>
-        <button type="button" class="sel-toggle sel-toggle--row" :class="{ selected }" @click="$emit('toggle')" :aria-label="t.compare" :aria-pressed="selected" :title="t.compare"><span class="sel-ring" :style="selectColor ? `background:${selectColor};border-color:${selectColor}` : ''"><span v-if="selectColor" class="sel-check" aria-hidden="true">✓</span></span></button>
-        <button class="wcard-btn del" @click="$emit('delete')" :aria-label="t.trashDeleteNow"><Trash2Icon :size="11" /></button>
+        <button class="wcard-btn wcard-row-primary" @click="$emit('dram')" :aria-label="`${t.logAnotherDramShort}: ${whisky.name}`"><PlusIcon :size="11" /></button>
+        <button class="wcard-btn" @click="$emit('share')" :aria-label="`${t.share}: ${whisky.name}`"><Share2Icon :size="11" /></button>
+        <button type="button" class="sel-toggle sel-toggle--row" :class="{ selected }" @click="$emit('toggle')" :aria-label="`${t.compare}: ${whisky.name}`" :aria-pressed="selected" :title="t.compare"><span class="sel-ring" :style="selectColor ? `background:${selectColor};border-color:${selectColor}` : ''"><span v-if="selectColor" class="sel-check" aria-hidden="true">✓</span></span></button>
+        <button class="wcard-btn del" @click="$emit('delete')" :aria-label="`${t.moveToTrashBtn}: ${whisky.name}`"><Trash2Icon :size="11" /></button>
       </template>
 
       <!-- Phones: secondary actions live behind an overflow menu so the row fits -->
-      <div class="wcard-more" ref="moreWrap">
+      <div class="wcard-more" ref="moreWrap" @focusout="onMoreFocusOut">
         <button
           type="button"
           class="wcard-btn wcard-more-btn"
@@ -200,6 +202,9 @@ function onMoreKeydown(e) {
 }
 function onDocClick(e) {
   if (moreWrap.value && !moreWrap.value.contains(e.target)) closeMore()
+}
+function onMoreFocusOut(e) {
+  if (moreOpen.value && e.relatedTarget && !moreWrap.value?.contains(e.relatedTarget)) closeMore()
 }
 watch(moreOpen, (open) => {
   if (open) document.addEventListener('click', onDocClick, true)
@@ -314,6 +319,11 @@ const dramCount   = computed(() => {
   text-align: left; cursor: pointer; max-width: 100%;
 }
 .wcard-name-btn:hover { color: var(--amber-light); }
+.wcard-name-static { cursor: default; }
+.wcard-name-static:hover { color: var(--text-primary); }
+@media (pointer: coarse) {
+  .wcard-name-btn { min-height: 40px; display: flex; align-items: center; }
+}
 .wcard-name-btn:focus-visible { outline: 2px solid var(--amber-light); outline-offset: 2px; }
 /* Compare toggle: the top-right circle is the only select control on the card.
    Hit area is 36–40px though the visible ring is 18px, so it stays tappable. */

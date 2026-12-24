@@ -186,8 +186,8 @@ function onCapturedPhoto(file) {
   border: none;
   color: #fff;
   border-radius: 50%;
-  width: 32px;
-  height: 32px;
+  width: 40px;
+  height: 40px;
   font-size:0.75rem;
   cursor: pointer;
   display: flex;
@@ -213,6 +213,7 @@ function onCapturedPhoto(file) {
   font-size:0.75rem;
   font-family: 'Inter', sans-serif;
   padding: 4px 10px;
+  min-height: 40px;
   cursor: pointer;
   transition: all 0.15s;
 }
@@ -259,8 +260,8 @@ function onCapturedPhoto(file) {
   color: var(--text-muted);
 }
 .photo-source-close {
-  width: 32px;
-  height: 32px;
+  width: 40px;
+  height: 40px;
   border-radius: 999px;
   border: 1px solid var(--border);
   background: var(--bg-input);

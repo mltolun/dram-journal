@@ -6,10 +6,10 @@
       <div class="l-nav-brand">The <span>Dram</span> Journal</div>
       <div class="l-nav-actions">
         <div class="l-lang-wrap">
-          <button ref="langBtn" class="l-btn-ghost l-lang-btn" @click="langOpen = !langOpen" :class="{ active: langOpen }" aria-haspopup="menu" :aria-expanded="langOpen" aria-label="Language">
-            <GlobeIcon :size="15" />
+          <button ref="langBtn" class="l-btn-ghost l-lang-btn" @click="toggleLang" :class="{ active: langOpen }" aria-haspopup="menu" :aria-expanded="langOpen" :aria-label="t.language">
+            <GlobeIcon :size="15" aria-hidden="true" />
           </button>
-          <div v-if="langOpen" ref="langMenu" class="l-lang-dropdown" role="menu" @keydown="onLangKeydown">
+          <div v-if="langOpen" ref="langMenu" class="l-lang-dropdown" role="menu" :aria-label="t.language" @keydown="onLangKeydown" @focusout="onLangFocusOut">
             <button role="menuitemradio" :aria-checked="locale === 'en'" @click="setLocale('en'); closeLang()" :class="{ selected: locale === 'en' }">English</button>
             <button role="menuitemradio" :aria-checked="locale === 'es'" @click="setLocale('es'); closeLang()" :class="{ selected: locale === 'es' }">Español</button>
           </div>
@@ -292,11 +292,27 @@ const router = useRouter()
 const { getSession } = useAuth()
 const { locale, t, setLocale } = useI18n()
 
+let unmounted = false
 onMounted(async () => {
   await detectLocale()
   await getSession()
-  if (currentUser.value) router.push('/app')
+  // The redirect must never hijack a navigation the user already made while
+  // the session was loading (e.g. tapping "See a sample journal").
+  if (!unmounted && currentUser.value && router.currentRoute.value.path === '/') router.push('/app')
 })
+
+function toggleLang() {
+  langOpen.value = !langOpen.value
+  if (langOpen.value) {
+    requestAnimationFrame(() => langMenu.value?.querySelector('button')?.focus())
+  }
+}
+
+function onLangFocusOut(e) {
+  if (langOpen.value && e.relatedTarget && e.relatedTarget !== langBtn.value && !langMenu.value?.contains(e.relatedTarget)) {
+    langOpen.value = false
+  }
+}
 
 function goToApp(tab, placement = 'cta') {
   track('landing_cta_click', { placement, tab })
@@ -355,7 +371,7 @@ function onDocClick(e) {
 }
 
 function onDocKey(e) {
-  if (e.key === 'Escape' && langOpen.value) langOpen.value = false
+  if (e.key === 'Escape' && langOpen.value) closeLang()
 }
 
 onMounted(() => {
@@ -363,6 +379,7 @@ onMounted(() => {
   document.addEventListener('keydown', onDocKey)
 })
 onBeforeUnmount(() => {
+  unmounted = true
   document.removeEventListener('click', onDocClick)
   document.removeEventListener('keydown', onDocKey)
 })
@@ -1246,6 +1263,12 @@ onBeforeUnmount(() => {
 }
 .l-lang-dropdown button:hover { background: #F5EFE8; }
 .l-lang-dropdown button.selected { font-weight: 600; color: #C8A96A; }
+@media (pointer: coarse) {
+  .l-lang-dropdown button { min-height: 40px; padding: 10px 16px; }
+  .l-footer-links a { display: inline-flex; align-items: center; min-height: 40px; padding: 0 4px; }
+  .l-footer { gap: 0; }
+  .l-sample-link { min-height: 44px; display: inline-flex; align-items: center; }
+}
 
 /* ── Mobile nav auth ── */
 .l-nav-user-icon { display: none; padding: 6px; }

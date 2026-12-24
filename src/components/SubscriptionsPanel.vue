@@ -22,13 +22,15 @@
           maxlength="40"
           autocomplete="nickname"
         />
-        <div class="taste-modes" role="radiogroup" :aria-label="t.tasteDiscoveryTitle">
+        <div class="taste-modes" role="radiogroup" :aria-label="t.tasteDiscoveryTitle" @keydown="onModeKeydown">
           <button
-            v-for="mode in discoveryModes"
+            v-for="(mode, mi) in discoveryModes"
             :key="mode.value"
             type="button"
             role="radio"
             :aria-checked="modeInput === mode.value"
+            :tabindex="modeInput === mode.value ? 0 : -1"
+            :data-mode-index="mi"
             class="taste-mode"
             :class="{ active: modeInput === mode.value }"
             @click="modeInput = mode.value"
@@ -70,9 +72,10 @@
                   <button
                     v-for="n in 5" :key="n" type="button"
                     class="taste-star"
-                    :aria-label="t.tasteRateBottle(w.name)"
+                    :aria-label="`${t.tasteRateBottle(w.name)} (${n}/5)`"
+                    :title="`${n}/5`"
                     @click="quickRate(w, n)"
-                  ><StarIcon :size="15" /></button>
+                  ><StarIcon :size="15" aria-hidden="true" /></button>
                 </span>
               </div>
             </template>
@@ -88,11 +91,12 @@
           <template v-else>
             <div v-if="circles.length" class="taste-circles">
               <span class="taste-circles-lbl">{{ t.tasteCircles }}:</span>
-              <button type="button" class="taste-circle-chip" :class="{ active: !circleFilter }" @click="circleFilter = ''">{{ t.tasteCircleAll }}</button>
+              <button type="button" class="taste-circle-chip" :class="{ active: !circleFilter }" :aria-pressed="!circleFilter" @click="circleFilter = ''">{{ t.tasteCircleAll }}</button>
               <button
                 v-for="c in circles" :key="c"
                 type="button" class="taste-circle-chip"
                 :class="{ active: circleFilter === c }"
+                :aria-pressed="circleFilter === c"
                 @click="circleFilter = circleFilter === c ? '' : c"
               >{{ c }}</button>
             </div>
@@ -163,8 +167,8 @@
             </button>
           </span>
           <div class="sub-actions">
-            <button class="sub-btn sub-btn--accept" :disabled="actioning === req.id" @click="doAccept(req.id, req.follower_email, req.follower_id)">{{ actioning === req.id ? t.processing : t.accept }}</button>
-            <button class="sub-btn sub-btn--remove" :disabled="actioning === req.id" @click="doDecline(req.id)">{{ t.decline }}</button>
+            <button class="sub-btn sub-btn--accept" :disabled="actioning === req.id" :aria-busy="actioning === req.id" :aria-label="`${t.accept}: ${displayLabelFor(req)}`" @click="doAccept(req.id, req.follower_email, req.follower_id)">{{ actioning === req.id ? t.processing : t.accept }}</button>
+            <button class="sub-btn sub-btn--remove" :disabled="actioning === req.id" :aria-busy="actioning === req.id" :aria-label="`${t.decline}: ${displayLabelFor(req)}`" @click="doDecline(req.id)">{{ t.decline }}</button>
           </div>
         </div>
       </div>
@@ -175,7 +179,7 @@
         <div v-if="myFollowing.length === 0" class="sub-empty">{{ t.notFollowingAnyone }}</div>
         <div class="sub-row" v-for="sub in myFollowing" :key="sub.id">
           <span class="sub-email" :title="sub.following_email">{{ displayLabelFor(sub, 'following') }}</span>
-          <button class="sub-btn sub-btn--remove" @click="confirmRemove(sub.id, 'unfollow')">{{ t.unfollow }}</button>
+          <button class="sub-btn sub-btn--remove" :aria-label="`${t.unfollow}: ${displayLabelFor(sub, 'following')}`" @click="confirmRemove(sub.id, 'unfollow')">{{ t.unfollow }}</button>
         </div>
       </div>
 
@@ -185,7 +189,7 @@
         <div v-if="myFollowers.length === 0" class="sub-empty">{{ t.noFollowers }}</div>
         <div class="sub-row" v-for="sub in myFollowers" :key="sub.id">
           <span class="sub-email" :title="sub.follower_email">{{ displayLabelFor(sub, 'follower') }}</span>
-          <button class="sub-btn sub-btn--remove" @click="confirmRemove(sub.id, 'remove')">{{ t.remove }}</button>
+          <button class="sub-btn sub-btn--remove" :aria-label="`${t.remove}: ${displayLabelFor(sub, 'follower')}`" @click="confirmRemove(sub.id, 'remove')">{{ t.remove }}</button>
         </div>
       </div>
 
@@ -199,7 +203,7 @@
       :match="previewMatch"
       dismissible
       @close="previewMatch = null"
-      @dismiss="onDismissCard"
+      @dismiss="onPreviewDismissed"
     />
   </div>
 </template>
@@ -301,7 +305,21 @@ const visibleMatches = computed(() => {
 
 function displayLabelFor(sub, kind) {
   const email = kind === 'following' ? sub.following_email : sub.follower_email
-  return displayNameFromEmail(email || sub.follower_email || sub.following_email) || 'Dram friend'
+  return displayNameFromEmail(email || sub.follower_email || sub.following_email, t.value.dramFriend) || t.value.dramFriend
+}
+
+// WAI-ARIA radiogroup: arrows move selection + focus between discovery modes.
+function onModeKeydown(e) {
+  if (!['ArrowDown', 'ArrowRight', 'ArrowUp', 'ArrowLeft'].includes(e.key)) return
+  e.preventDefault()
+  const modes = discoveryModes.value
+  const idx = modes.findIndex(m => m.value === modeInput.value)
+  const delta = (e.key === 'ArrowDown' || e.key === 'ArrowRight') ? 1 : -1
+  const next = modes[(idx + delta + modes.length) % modes.length]
+  modeInput.value = next.value
+  const el = rootEl.value?.querySelectorAll('.taste-mode')
+  const nextIdx = modes.findIndex(m => m.value === next.value)
+  if (el?.[nextIdx]) el[nextIdx].focus()
 }
 
 function pendingPalate(req) {
@@ -325,6 +343,11 @@ function openPreview(match) {
 async function onDismissCard(match) {
   if (!match?.user_id) return
   await dismissMatch(match.user_id)
+  toast(t.value.tasteSeenEnough)
+}
+
+// TastePalatePreview already performed the dismissal itself.
+function onPreviewDismissed() {
   toast(t.value.tasteSeenEnough)
 }
 
@@ -546,7 +569,7 @@ async function confirmRemove(id, kind) {
   outline: none;
   transition: border-color 0.2s;
 }
-.follow-input:focus { border-color: var(--amber); }
+.follow-input:focus { border-color: var(--amber); box-shadow: 0 0 0 3px rgba(200,130,42,0.35); }
 .follow-input::placeholder { color: var(--peat-light); }
 
 .follow-btn {
@@ -636,7 +659,7 @@ async function confirmRemove(id, kind) {
   border-radius: 8px; padding: 9px 12px; font: inherit; font-size: 0.85rem;
   color: var(--text-primary); outline: none;
 }
-.taste-name-input:focus { border-color: var(--amber); }
+.taste-name-input:focus { border-color: var(--amber); box-shadow: 0 0 0 3px rgba(200,130,42,0.35); }
 .taste-modes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px; }
 .taste-mode {
   text-align: left; cursor: pointer; border-radius: 10px; padding: 10px;
@@ -656,8 +679,12 @@ async function confirmRemove(id, kind) {
 .taste-rate-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 6px 0; border-bottom: 0.5px solid var(--border); }
 .taste-rate-name { font-size: 0.85rem; color: var(--text-primary); }
 .taste-stars { display: inline-flex; gap: 2px; }
-.taste-star { background: none; border: none; color: var(--border-hi); cursor: pointer; padding: 6px; line-height: 1; }
-.taste-star:hover { color: var(--amber-light); }
+.taste-star { background: none; border: none; color: var(--peat-light); cursor: pointer; padding: 6px; line-height: 1; }
+.taste-star:hover, .taste-star:focus-visible { color: var(--amber-light); }
+@media (pointer: coarse) {
+  .taste-star { min-width: 40px; min-height: 40px; display: inline-flex; align-items: center; justify-content: center; }
+  .taste-circle-chip, .taste-mode, .sub-btn { min-height: 40px; }
+}
 .taste-cards { display: flex; flex-direction: column; gap: 10px; }
 .taste-circles { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 8px; }
 .taste-circles-lbl { font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--peat-light); }

@@ -9,8 +9,14 @@ export const syncStatus = ref('ok') // 'loading' | 'saving' | 'ok' | 'error'
 // True only when the collection itself failed to load; a failed save must not
 // replace the journal with the "could not load" banner.
 export const loadError  = ref(false)
+// True when dram_logs (timeline/dram counts) failed to load, so callers can
+// show an error instead of silently presenting stale/empty history.
+export const dramLogError = ref(false)
 
 let loadInFlight = null
+// Keys of inserts currently in flight, so two concurrent imports of the
+// same bottle can't both pass the duplicate check before either lands.
+const insertsInFlight = new Set()
 
 export const journal  = computed(() => whiskies.value.filter(w => (w.list || 'journal') === 'journal'))
 export const wishlist = computed(() => whiskies.value.filter(w => w.list === 'wishlist'))
@@ -124,11 +130,29 @@ export function useWhiskies() {
       .order('tasted_at', { ascending: false })
       .order('created_at', { ascending: false })
       .order('id', { ascending: true })
-    if (error) { console.error('loadDramLogs failed:', error.message); return }
+    if (error) { dramLogError.value = true; console.error('loadDramLogs failed:', error.message); return }
+    dramLogError.value = false
     dramLogs.value = data || []
   }
 
   async function insertWhisky(fields) {
+    const dupKey = fields.catalogue_id
+      ? `c:${fields.catalogue_id}`
+      : `n:${(fields.name || '').toLowerCase().trim()}|${(fields.distillery || '').toLowerCase().trim()}`
+    if (insertsInFlight.has(dupKey)) {
+      const dupErr = new Error(`"${fields.name}" is already being added.`)
+      dupErr.code = 'already-exists'; dupErr.existingName = fields.name; dupErr.existingList = fields.list || 'journal'
+      throw dupErr
+    }
+    insertsInFlight.add(dupKey)
+    try {
+      return await doInsertWhisky(fields)
+    } finally {
+      insertsInFlight.delete(dupKey)
+    }
+  }
+
+  async function doInsertWhisky(fields) {
     setSync('saving')
 
     // Prevent duplicates — check by catalogue_id if present, else by name+distillery
@@ -374,5 +398,5 @@ export function useWhiskies() {
     return data || []
   }
 
-  return { whiskies, dramLogs, journal, wishlist, trash, syncStatus, loadError, loadWhiskies, insertWhisky, updateWhisky, deleteWhisky, moveToTrash, restoreFromTrash, moveToJournal, logDram, getDramLogs, loadDramLogs }
+  return { whiskies, dramLogs, journal, wishlist, trash, syncStatus, loadError, dramLogError, loadWhiskies, insertWhisky, updateWhisky, deleteWhisky, moveToTrash, restoreFromTrash, moveToJournal, logDram, getDramLogs, loadDramLogs }
 }

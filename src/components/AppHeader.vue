@@ -20,7 +20,7 @@
         </button>
 
         <!-- Avatar + dropdown -->
-        <div class="avatar-wrap" ref="avatarWrap">
+        <div class="avatar-wrap" ref="avatarWrap" @focusout="onWrapFocusOut">
           <button
             type="button"
             class="user-avatar"
@@ -30,12 +30,11 @@
             :class="{ active: menuOpen }"
             :aria-expanded="menuOpen"
             aria-haspopup="menu"
-            :aria-label="t.userMenu"
+            :aria-label="`${t.userMenu}${syncLabel ? `, ${syncLabel}` : ''}${totalInboxCount ? `, ${t.unreadCount(totalInboxCount)}` : ''}`"
           >
             <span class="avatar-letter" aria-hidden="true">{{ avatarLetter }}</span>
             <span class="avatar-sync-dot" :class="`sync-${syncStatus}`" aria-hidden="true"></span>
             <span v-if="totalInboxCount" class="avatar-unread" aria-hidden="true">{{ totalInboxCount > 9 ? '9+' : totalInboxCount }}</span>
-            <span class="sr-only">{{ syncLabel }}<template v-if="totalInboxCount"> · {{ t.unreadCount(totalInboxCount) }}</template></span>
           </button>
 
           <transition name="menu">
@@ -201,12 +200,17 @@ async function onImportFile(e) {
     const rows = parseWhiskyCSV(await file.text())
     if (rows.length === 0) { toast(t.value.csvNoRows); return }
     let ok = 0, skipped = 0
+    const failures = []
     for (const [i, fields] of rows.entries()) {
       try { await insertWhisky({ id: Date.now() + i, ...fields }); ok++ }
-      catch (err) { console.error('csv import row failed:', err); skipped++ }
+      catch (err) {
+        console.error('csv import row failed:', err)
+        skipped++
+        if (failures.length < 3) failures.push(`${fields.name}: ${err?.code === 'already-exists' ? t.value.alreadyInCollection : (err?.message || t.value.actionFailed)}`)
+      }
     }
     track('csv_imported', { ok, skipped })
-    toast(t.value.csvImported(ok, skipped))
+    toast(t.value.csvImported(ok, skipped) + (failures.length ? ` — ${failures[0].slice(0, 90)}` : ''))
   } catch (err) {
     console.error('csv import failed:', err)
     toast('⚠ ' + t.value.csvImportFailed)
@@ -280,6 +284,14 @@ function onClickOutside(e) {
   }
 }
 
+// Tabbing away from the open menu (to anywhere outside the wrap) closes it,
+// matching the outside-click behaviour.
+function onWrapFocusOut(e) {
+  if (menuOpen.value && avatarWrap.value && e.relatedTarget && !avatarWrap.value.contains(e.relatedTarget)) {
+    menuOpen.value = false
+  }
+}
+
 function setTheme(t) {
   theme.value = t
 }
@@ -289,25 +301,43 @@ function openAdminPanel() {
   adminOpen.value = true
 }
 
+let deletingData = false
 async function doDeleteMyData() {
   menuOpen.value = false
-  if (!currentUser.value) return
+  if (!currentUser.value || deletingData) return
   if (!(await confirmAction({ message: t.value.deleteDataConfirm, confirmLabel: t.value.deleteMyData, danger: true }))) return
+  deletingData = true
   const uid = currentUser.value.id
+  let failures = 0
   try {
     for (const w of [...whiskies.value]) {
-      try { await deleteWhisky(w.id); if (w.photo_url) deletePhoto(w.id, null, w.photo_url) } catch {}
+      try { await deleteWhisky(w.id); if (w.photo_url) deletePhoto(w.id, null, w.photo_url) }
+      catch (e) { failures++; console.error('delete my data: whisky failed:', e) }
     }
-    await sb.from('dram_logs').delete().eq('user_id', uid)
-    await sb.from('direct_messages').delete().or(`sender_id.eq.${uid},recipient_id.eq.${uid}`)
-    await sb.from('subscriptions').delete().or(`follower_id.eq.${uid},following_id.eq.${uid}`)
-    await sb.from('activity_feed').delete().eq('user_id', uid)
+    // Supabase returns {error} instead of throwing — check every result and
+    // never claim success (or sign out) while rows remain behind.
+    const tableDeletes = [
+      sb.from('dram_logs').delete().eq('user_id', uid),
+      sb.from('direct_messages').delete().or(`sender_id.eq.${uid},recipient_id.eq.${uid}`),
+      sb.from('subscriptions').delete().or(`follower_id.eq.${uid},following_id.eq.${uid}`),
+      sb.from('activity_feed').delete().eq('user_id', uid),
+    ]
+    for (const p of tableDeletes) {
+      const { error } = await p
+      if (error) { failures++; console.error('delete my data: table delete failed:', error.message) }
+    }
+    if (failures > 0) {
+      toast(t.value.dataDeletePartial(failures))
+      return
+    }
     track('data_deleted', {})
     toast(t.value.dataDeleted)
     await signOut()
   } catch (e) {
     console.error('delete my data failed:', e)
     toast('⚠ ' + t.value.actionFailed)
+  } finally {
+    deletingData = false
   }
 }
 
@@ -406,6 +436,7 @@ async function doSignOut() {
 }
 @media (pointer: coarse) {
   .user-avatar { width: 40px; height: 40px; }
+  .header-icon-btn { width: 40px; height: 40px; }
 }
 .avatar-sync-dot.sync-loading { background: var(--peat-light); }
 .avatar-sync-dot.sync-saving  { background: var(--amber-light); }

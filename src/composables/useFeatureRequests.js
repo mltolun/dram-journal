@@ -53,7 +53,7 @@ export function useFeatureRequests() {
       .eq('user_id', currentUser.value.id)
       .order('created_at', { ascending: false })
 
-    if (error) { console.error('loadMyRequests:', error.message); return }
+    if (error) { console.error('loadMyRequests:', error.message); throw error }
     myFeatureRequests.value = data || []
   }
 
@@ -65,7 +65,7 @@ export function useFeatureRequests() {
       .select('*')
       .order('created_at', { ascending: false })
 
-    if (error) { console.error('loadAllRequests:', error.message); return }
+    if (error) { console.error('loadAllRequests:', error.message); throw error }
     featureRequests.value = data || []
   }
 

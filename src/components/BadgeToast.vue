@@ -1,12 +1,14 @@
 <template>
   <Teleport to="body">
     <Transition name="badge-toast">
-      <div v-if="badgeToastVisible && badgeToastData" class="badge-toast" role="status" aria-live="polite">
+      <div v-if="badgeToastVisible && badgeToastData" class="badge-toast" role="status" aria-live="polite"
+        @mouseenter="pauseBadgeToast" @mouseleave="resumeBadgeToast" @focusin="pauseBadgeToast" @focusout="resumeBadgeToast">
         <div class="badge-toast-label">{{ t.badgeUnlocked }}</div>
-        <div class="badge-toast-icon"><component :is="BADGE_ICON_MAP[badgeToastData.icon]" :size="38" /></div>
+        <div class="badge-toast-icon" aria-hidden="true"><component :is="BADGE_ICON_MAP[badgeToastData.icon]" :size="38" /></div>
         <div class="badge-toast-name">{{ t.badges[badgeToastData.id]?.name ?? badgeToastData.name }}</div>
         <div class="badge-toast-desc">{{ t.badges[badgeToastData.id]?.desc ?? badgeToastData.desc }}</div>
         <button type="button" class="badge-toast-cta" @click="openBadge">{{ t.badgeViewCta }}</button>
+        <button type="button" class="badge-toast-close" :aria-label="t.close" @click="dismissBadgeToast">✕</button>
       </div>
     </Transition>
   </Teleport>
@@ -21,12 +23,12 @@ import { GlassWater, Hash, Trophy, Globe, Flame, Star, FlaskConical, Users } fro
 
 const BADGE_ICON_MAP = { GlassWater, Hash, Trophy, Globe, Flame, Star, FlaskConical, Users }
 
-const { badgeToastData, badgeToastVisible } = useBadgeToast()
+const { badgeToastData, badgeToastVisible, dismissBadgeToast, pauseBadgeToast, resumeBadgeToast } = useBadgeToast()
 const { t } = useI18n()
 
 function openBadge() {
   track('badge_toast_clicked', { badge: badgeToastData.value?.id })
-  badgeToastVisible.value = false
+  dismissBadgeToast()
   statsOpen.value = true
 }
 </script>
@@ -37,7 +39,7 @@ function openBadge() {
   top: 24px;
   left: 50%;
   translate: -50% 0;
-  z-index: 9999;
+  z-index: 5900;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -85,9 +87,23 @@ function openBadge() {
   max-width: 180px;
 }
 
+.badge-toast-close {
+  pointer-events: auto;
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  min-width: 40px;
+  min-height: 40px;
+  background: none;
+  border: none;
+  color: var(--peat-light, #8A7060);
+  cursor: pointer;
+  font-size: 0.85rem;
+}
 .badge-toast-cta {
   pointer-events: auto;
   margin-top: 8px;
+  min-height: 40px;
   padding: 6px 16px;
   border-radius: 999px;
   border: 0.5px solid var(--amber, #A8620A);

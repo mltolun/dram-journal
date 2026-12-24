@@ -15,7 +15,8 @@
 
     <div class="tl-body">
       <div v-if="months.length === 0" class="tl-empty" role="status">
-        {{ t.timelineEmpty }}
+        <div>{{ props.entries.length ? t.timelineEmptyRange : t.timelineEmpty }}</div>
+        <button v-if="props.entries.length && range !== 'all'" type="button" class="tl-range-btn tl-widen-btn" @click="setRange('all')">{{ t.timelineAll }}</button>
       </div>
 
       <div v-else class="tl-months">
@@ -33,7 +34,7 @@
               :aria-label="`${w.name}${w.rating ? `, ${t.ratingXof5(w.rating)}` : ''}, ${formatDay(w.date)}`"
             >
               <div class="tl-thumb">
-                <img v-if="w.photo_url" :src="w.photo_url" :alt="w.name" class="tl-img" loading="lazy" decoding="async">
+                <img v-if="w.photo_url" :src="w.photo_url" alt="" class="tl-img" loading="lazy" decoding="async">
                 <div v-else class="tl-img-ph"><GlassWaterIcon :size="24" /></div>
               </div>
               <div class="tl-bottle-name">{{ w.name }}</div>
@@ -60,13 +61,15 @@ const props = defineProps({ entries: { type: Array, default: () => [] } })
 const emit = defineEmits(['open-entry'])
 const { t } = useI18n()
 
-const range   = ref(['last_6', 'last_12', 'this_year'].includes(storage.get('dj_timeline_range')) ? storage.get('dj_timeline_range') : 'last_6')
+const VALID_RANGES = ['last_6', 'last_12', 'this_year', 'all']
+const range   = ref(VALID_RANGES.includes(storage.get('dj_timeline_range')) ? storage.get('dj_timeline_range') : 'last_6')
 watch(range, (v) => storage.set('dj_timeline_range', v))
 
 const RANGES = computed(() => [
   { key: 'last_6',    label: t.value.timeline6m  },
   { key: 'last_12',   label: t.value.timeline12m },
   { key: 'this_year', label: t.value.timelineYear },
+  { key: 'all',       label: t.value.timelineAll },
 ])
 
 function setRange(key) {
@@ -79,7 +82,7 @@ function getRangeStart(key) {
   if (key === 'last_6')    return new Date(y, m - 5, 1)
   if (key === 'last_12')   return new Date(y, m - 11, 1)
   if (key === 'this_year') return new Date(y, 0, 1)
-  return new Date(y, m - 5, 1)
+  return null   // 'all'
 }
 
 const filtered = computed(() => {
@@ -89,7 +92,7 @@ const filtered = computed(() => {
     .filter(w => {
       if (!w.date) return false
       const d = new Date(w.date)
-      return d >= start && d <= end
+      return (!start || d >= start) && d <= end
     })
     .sort((a, b) => new Date(b.date) - new Date(a.date))
 })
@@ -169,6 +172,13 @@ function openEntry(w) {
   padding: 40px;
   font-size: 0.8rem;
   color: var(--peat-light);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+@media (pointer: coarse) {
+  .tl-range-btn { min-height: 40px; padding: 6px 14px; }
 }
 
 /* Month sections */

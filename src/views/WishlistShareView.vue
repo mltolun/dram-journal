@@ -1,5 +1,6 @@
 <template>
   <div v-if="loading" class="share-error" role="status">
+    <div class="share-loading-brand">The <span>Dram</span> Journal</div>
     <div class="share-error-icon"><SparklesIcon :size="36" /></div>
     <div class="share-error-txt">{{ t.loading }}</div>
   </div>
@@ -85,10 +86,11 @@ import { useToast } from '../composables/useToast.js'
 import { useI18n } from '../composables/useI18n.js'
 import { pickImportFields, sanitizePhoto } from '../lib/shareImport.js'
 import { useNoindex } from '../composables/useNoindex.js'
-import { guestAdd } from '../lib/guestWishlist.js'
+import { guestAdd, guestHas } from '../lib/guestWishlist.js'
 import { track } from '../lib/analytics.js'
 import { setPendingImport } from '../lib/pendingImport.js'
 import { detectLocale } from '../composables/useI18n.js'
+import { withTimeout } from '../lib/withTimeout.js'
 const route = useRoute()
 const router = useRouter()
 const { getSession } = useAuth()
@@ -115,25 +117,35 @@ const sharedDate = computed(() => {
 
 onMounted(async () => {
   detectLocale()
-  const session = await getSession()
-  // insertWhisky's duplicate guard compares against the loaded collection.
-  if (session) loadWhiskies().catch(() => {})
-  await load()
+  // Don't make the public wishlist wait on auth/session restore.
+  load()
+  try {
+    const session = await getSession()
+    // insertWhisky's duplicate guard compares against the loaded collection.
+    if (session) loadWhiskies().catch(() => {})
+  } catch (e) {
+    console.error('WishlistShareView session restore failed:', e)
+  }
 })
 
 function rememberShare() {
-  setPendingImport('wishlist', route.params.id)
+  const stored = setPendingImport('wishlist', route.params.id)
+  if (stored === false) toast('⚠ ' + t.value.guestSaveFailed)
 }
 
 async function load() {
   loading.value = true
   loadError.value = false
   try {
-    const { data, error } = await sb.rpc('get_shared_wishlist', { p_share_id: String(route.params.id) })
+    const { data, error } = await withTimeout(sb.rpc('get_shared_wishlist', { p_share_id: String(route.params.id) }), 15000)
     if (error) throw error
     if (!data) { items.value = []; return }
     items.value = Array.isArray(data.items) ? data.items.map(i => sanitizePhoto(i)) : []
     sharedAt.value = data.shared_at ?? null
+    // Reflect bottles this device already saved as a guest.
+    const saved = new Set(items.value.filter(i => guestHas(i.name, i.distillery)).map(i => i.id))
+    if (saved.size) guestSavedIds.value = saved
+    if (items.value.length && saved.size === items.value.length) guestSavedAll.value = true
   } catch (e) {
     console.error('WishlistShareView load failed:', e)
     loadError.value = true
@@ -143,21 +155,32 @@ async function load() {
 }
 
 function guestSaveOne(item) {
-  guestAdd(pickImportFields(item))
+  if (guestSavedIds.value.has(item.id)) return
+  const stored = guestAdd(pickImportFields(item))
+  if (stored === false) { toast('⚠ ' + t.value.guestSaveFailed); return }
   guestSavedIds.value = new Set([...guestSavedIds.value, item.id])
+  if (items.value.every(i => guestSavedIds.value.has(i.id))) guestSavedAll.value = true
   track('guest_saved', { via: 'wishlist_item' })
   toast(t.value.guestSaved)
 }
 function guestSaveAll() {
   if (guestSavedAll.value) return
-  for (const item of items.value) guestAdd(pickImportFields(item))
+  let failed = false
+  for (const item of items.value) {
+    if (guestSavedIds.value.has(item.id)) continue
+    const stored = guestAdd(pickImportFields(item))
+    if (stored === false) { failed = true; break }
+    guestSavedIds.value = new Set([...guestSavedIds.value, item.id])
+  }
+  if (failed) { toast('⚠ ' + t.value.guestSaveFailed); return }
   guestSavedAll.value = true
   track('guest_saved', { via: 'wishlist_all', count: items.value.length })
   toast(t.value.guestSaved)
 }
 
 async function doImportOne(item) {
-  if (!currentUser.value || importedIds.value.has(item.id) || importingId.value) return
+  // Single and bulk imports share the same lock so they cannot race each other.
+  if (!currentUser.value || importedIds.value.has(item.id) || importingId.value || importing.value) return
   importingId.value = item.id
   const fields = pickImportFields(item)
   try {
@@ -166,33 +189,42 @@ async function doImportOne(item) {
     importedIds.value = new Set([...importedIds.value, item.id])
     toast(t.value.addedToWishlist(item.name))
   } catch (e) {
-    console.error('WishlistShareView import failed:', e)
-    toast(t.value.importFailed)
+    console.error('WishlistShareView import item failed:', e)
+    if (e?.code === 'already-exists') {
+      importedIds.value = new Set([...importedIds.value, item.id])
+      toast(e?.message || t.value.alreadyInCollection)
+    } else {
+      toast(t.value.importFailed)
+    }
   } finally {
     importingId.value = null
   }
 }
 
 async function doImportAll() {
-  if (!currentUser.value) return
+  if (!currentUser.value || importing.value || importingId.value) return
   importing.value = true
   let added = 0
   let failed = 0
-  for (const item of items.value) {
-    if (importedIds.value.has(item.id)) continue
+  const candidates = items.value.filter(i => !importedIds.value.has(i.id))
+  for (const item of candidates) {
     const fields = pickImportFields(item)
     try {
       await insertWhisky({ id: Date.now() + added + failed, ...fields, list: 'wishlist' })
       importedIds.value = new Set([...importedIds.value, item.id])
       added++
     } catch (e) {
-      console.error('WishlistShareView bulk import item failed:', e)
-      failed++
+      if (e?.code === 'already-exists') {
+        importedIds.value = new Set([...importedIds.value, item.id])
+      } else {
+        console.error('WishlistShareView bulk import item failed:', e)
+        failed++
+      }
     }
   }
   importing.value = false
   if (failed > 0) {
-    toast(t.value.addedXofY(added, items.value.length))
+    toast(t.value.addedXofY(added, candidates.length))
   } else {
     toast(t.value.addedAllToWishlist(added))
     router.push({ path: '/app', query: { list: 'wishlist' } })
@@ -282,6 +314,10 @@ async function doImportAll() {
 .share-back-link {
   font-family: 'JetBrains Mono', monospace;
   font-size:0.75rem;
+  min-height: 40px;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 8px;
   color: var(--amber-light);
   margin-top: 0.5rem;
 }

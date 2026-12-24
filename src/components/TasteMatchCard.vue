@@ -9,10 +9,10 @@
           v-if="showDismiss"
           type="button"
           class="tm-dismiss"
-          :aria-label="t.tasteDismiss"
+          :aria-label="`${t.tasteDismiss}: ${display}`"
           :title="t.tasteDismiss"
           @click="$emit('dismiss', match)"
-        ><XIcon :size="13" /></button>
+        ><XIcon :size="13" aria-hidden="true" /></button>
       </div>
       <ul v-if="reasons.length" class="tm-reasons">
         <li v-for="(r, i) in reasons" :key="i">{{ r }}</li>
@@ -67,7 +67,7 @@ const { requestFollowById } = useSubscriptions()
 const sending = ref(false)
 const justSent = ref(false)
 
-const display = computed(() => displayLabel(props.match))
+const display = computed(() => displayLabel(props.match, t.value.dramFriend))
 const kind = computed(() => matchKind(props.match))
 const kindText = computed(() => t.value[kindLabelKey(kind.value)] || kind.value)
 const reasons = computed(() => matchReasons(props.match, t.value))
@@ -117,8 +117,12 @@ async function doFollow() {
   border: 0.5px solid var(--border-hi); border-radius: 999px; padding: 2px 8px;
   background: rgba(200, 130, 42, 0.12);
 }
-.tm-dismiss { margin-left: auto; background: none; border: none; color: var(--peat-light); cursor: pointer; padding: 4px; }
+.tm-dismiss { margin-left: auto; background: none; border: none; color: var(--peat-light); cursor: pointer; padding: 4px; display: inline-flex; align-items: center; justify-content: center; }
 .tm-dismiss:hover { color: var(--text-primary); }
+@media (pointer: coarse) {
+  .tm-dismiss { min-width: 40px; min-height: 40px; }
+  .tm-btn { min-height: 40px; }
+}
 .tm-reasons { margin: 8px 0 4px; padding-left: 16px; color: var(--text-secondary); font-size: 0.82rem; line-height: 1.5; }
 .tm-meta { font-size: 0.75rem; color: var(--peat-light); margin: 4px 0 10px; }
 .tm-actions { display: flex; gap: 8px; flex-wrap: wrap; }

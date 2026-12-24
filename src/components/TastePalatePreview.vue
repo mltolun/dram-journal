@@ -1,6 +1,6 @@
 <template>
   <Teleport to="body">
-    <div class="pp-backdrop" ref="rootEl" role="dialog" aria-modal="true" :aria-label="t.tastePreviewPalate" @click.self="$emit('close')">
+    <div class="pp-backdrop" ref="rootEl" role="dialog" aria-modal="true" :aria-label="detail ? display : t.tastePreviewPalate" @click.self="$emit('close')">
       <div class="pp-panel">
         <div class="pp-header">
           <button type="button" class="pp-back" @click="$emit('close')"><ArrowLeftIcon :size="14" /> {{ t.back }}</button>
@@ -43,14 +43,14 @@
 
           <section v-if="detail.disagreements?.length" class="pp-section">
             <h3>{{ t.tasteWhereYouSplit }}</h3>
-            <p class="pp-note">{{ t.tasteDisagreement(joinNames(detail.disagreements)) }}</p>
+            <p class="pp-note">{{ t.tasteDisagreement(joinNames(detail.disagreements, t.andWord)) }}</p>
             <div class="pp-chips">
               <span v-for="n in detail.disagreements" :key="n" class="pp-chip">{{ n }}</span>
             </div>
           </section>
 
           <section v-if="splits.length" class="pp-section">
-            <h3>{{ t.tasteWhereYouSplit }}</h3>
+            <h3>{{ t.tasteFlavourSplit }}</h3>
             <div class="pp-chips">
               <span v-for="a in splits" :key="a" class="pp-chip">{{ t.attrs[a] }}</span>
             </div>
@@ -105,7 +105,7 @@
           <div class="pp-actions">
             <button
               v-if="relationship === 'pending_incoming'"
-              type="button" class="pp-btn pp-btn--primary" :disabled="busy" @click="doAccept"
+              type="button" class="pp-btn pp-btn--primary" :disabled="busy" :aria-busy="busy" @click="doAccept"
             >{{ busy ? t.processing : t.accept }}</button>
             <button
               v-else-if="relationship === 'accepted'"
@@ -119,7 +119,7 @@
               v-else
               type="button" class="pp-btn pp-btn--primary" :disabled="busy" :aria-busy="busy" @click="doFollow"
             >{{ busy ? t.sending : t.tasteFollow }}</button>
-            <button v-if="dismissible" type="button" class="pp-btn pp-btn--ghost" @click="doDismiss">{{ t.tasteDismiss }}</button>
+            <button v-if="dismissible" type="button" class="pp-btn pp-btn--ghost" :disabled="busy" :aria-busy="busy" @click="doDismiss">{{ t.tasteDismiss }}</button>
             <button type="button" class="pp-btn pp-btn--ghost" @click="$emit('close')">{{ t.close }}</button>
           </div>
         </template>
@@ -160,7 +160,7 @@ const busy = ref(false)
 const justSent = ref(false)
 const justAccepted = ref(false)
 
-const display = computed(() => displayLabel(detail.value))
+const display = computed(() => displayLabel(detail.value, t.value.dramFriend))
 const kind = computed(() => matchKind(detail.value))
 const kindText = computed(() => t.value[kindLabelKey(kind.value)] || kind.value)
 const reasons = computed(() => matchReasons(detail.value, t.value, 4))
@@ -192,6 +192,7 @@ onMounted(async () => {
 })
 
 async function doFollow() {
+  if (busy.value) return
   busy.value = true
   try {
     await requestFollowById(props.candidateId, detail.value)
@@ -205,6 +206,7 @@ async function doFollow() {
 }
 
 async function doAccept() {
+  if (busy.value) return
   const req = pendingRequests.value.find(r => r.follower_id === props.candidateId)
   if (!req) return
   busy.value = true
@@ -219,9 +221,18 @@ async function doAccept() {
 }
 
 async function doDismiss() {
-  await dismissMatch(props.candidateId)
-  emit('dismiss', detail.value)
-  emit('close')
+  if (busy.value) return
+  busy.value = true
+  try {
+    await dismissMatch(props.candidateId)
+    emit('dismiss', detail.value)
+    emit('close')
+  } catch (e) {
+    console.error('dismiss match failed:', e)
+    toast('⚠ ' + t.value.actionFailed)
+  } finally {
+    busy.value = false
+  }
 }
 </script>
 

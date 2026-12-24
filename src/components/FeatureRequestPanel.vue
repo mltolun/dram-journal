@@ -29,6 +29,7 @@
                 :placeholder="t.frTitlePlaceholder"
                 maxlength="120"
                 :disabled="submitting"
+                aria-required="true"
                 :aria-describedby="titleHintVisible ? 'fr-title-hint' : undefined"
               />
               <div v-if="titleHintVisible" id="fr-title-hint" class="fr-hint">{{ t.frTitleHint }}</div>
@@ -44,7 +45,8 @@
                 v-model="form.description"
                 class="fr-textarea"
                 :placeholder="t.frDescPlaceholder"
-                aria-describedby="fr-desc-hint fr-desc-req"
+                aria-required="true"
+                :aria-describedby="descHintVisible ? 'fr-desc-hint fr-desc-req' : 'fr-desc-hint'"
                 rows="4"
                 :disabled="submitting"
               ></textarea>
@@ -60,7 +62,8 @@
                 v-model="form.impact"
                 class="fr-textarea"
                 :placeholder="t.frImpactPlaceholder"
-                aria-describedby="fr-impact-hint fr-impact-req"
+                aria-required="true"
+                :aria-describedby="impactHintVisible ? 'fr-impact-hint fr-impact-req' : 'fr-impact-hint'"
                 rows="3"
                 :disabled="submitting"
               ></textarea>
@@ -89,7 +92,12 @@
       <div class="fr-list-section">
         <div class="fr-section-label" style="padding: 0 0 12px;">{{ t.frMyRequests }} ({{ myFeatureRequests.length }})</div>
 
-        <div v-if="loading" class="fr-loading">{{ t.frLoading }}</div>
+        <div v-if="loading" class="fr-loading" role="status">{{ t.frLoading }}</div>
+
+        <div v-else-if="loadError" class="fr-empty" role="alert">
+          <div>{{ t.loadFailed }}</div>
+          <button type="button" class="fr-expand-btn" @click="loadRequests">{{ t.tryAgain }}</button>
+        </div>
 
         <div v-else-if="myFeatureRequests.length === 0" class="fr-empty">
           <div class="fr-empty-icon"><LightbulbIcon :size="32" /></div>
@@ -124,14 +132,14 @@
             </div>
 
             <!-- Expandable description -->
-            <div v-if="expanded === req.id" class="fr-item-body">
+            <div v-if="expanded === req.id" :id="`fr-item-body-${req.id}`" class="fr-item-body">
               <div class="fr-item-field-label">{{ t.frProblemStatement }}</div>
               <div class="fr-item-field-value">{{ req.description }}</div>
               <div class="fr-item-field-label" style="margin-top:10px;">{{ t.frUserImpact }}</div>
               <div class="fr-item-field-value">{{ req.impact }}</div>
             </div>
 
-            <button class="fr-expand-btn" @click="expanded = expanded === req.id ? null : req.id" :aria-expanded="expanded === req.id">
+            <button class="fr-expand-btn" @click="expanded = expanded === req.id ? null : req.id" :aria-expanded="expanded === req.id" :aria-controls="`fr-item-body-${req.id}`">
               {{ expanded === req.id ? t.frLess : t.frDetails }}
             </button>
           </div>
@@ -174,6 +182,7 @@ const submitting  = ref(false)
 const submitError = ref('')
 const submitSuccess = ref(false)
 const loading       = ref(false)
+const loadError     = ref(false)
 const expanded      = ref(null)
 const formCollapsed = ref(false)
 
@@ -206,16 +215,20 @@ async function doSubmit() {
   }
 }
 
-onMounted(async () => {
+async function loadRequests() {
   loading.value = true
+  loadError.value = false
   try {
     await loadMyRequests()
   } catch (e) {
     console.error('loadMyRequests failed:', e)
+    loadError.value = true
   } finally {
     loading.value = false
   }
-})
+}
+
+onMounted(loadRequests)
 </script>
 
 <style scoped>
@@ -352,8 +365,8 @@ onMounted(async () => {
 }
 .fr-input:focus,
 .fr-textarea:focus {
-  outline: none;
   border-color: var(--amber);
+  box-shadow: 0 0 0 3px rgba(200, 130, 42, 0.35);
 }
 .fr-textarea { min-height: 70px; }
 .fr-char-count {
@@ -514,6 +527,10 @@ onMounted(async () => {
   transition: color 0.15s;
 }
 .fr-expand-btn:hover { color: var(--amber-light); }
+@media (pointer: coarse) {
+  .fr-expand-btn { min-height: 40px; padding: 8px 0; }
+  .subs-close { min-height: 40px; }
+}
 
 /* Collapse transition */
 .collapse-enter-active,

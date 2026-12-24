@@ -21,11 +21,14 @@
         </div>
 
         <!-- Tabs -->
-        <div class="inbox-tabs" role="tablist" :aria-label="t.inbox">
+        <div class="inbox-tabs" role="tablist" :aria-label="t.inbox" @keydown="onTabKeydown">
           <button
+            id="inbox-tab-inbox"
             class="inbox-tab"
             :class="{ active: activeTab === 'inbox' }"
             role="tab"
+            :tabindex="activeTab === 'inbox' ? 0 : -1"
+            aria-controls="inbox-panel-inbox"
             :aria-selected="activeTab === 'inbox'"
             @click="switchTab('inbox')"
           >
@@ -34,9 +37,12 @@
             <span v-if="unreadCount" class="tab-badge">{{ unreadCount }}</span>
           </button>
           <button
+            id="inbox-tab-updates"
             class="inbox-tab"
             :class="{ active: activeTab === 'updates' }"
             role="tab"
+            :tabindex="activeTab === 'updates' ? 0 : -1"
+            aria-controls="inbox-panel-updates"
             :aria-selected="activeTab === 'updates'"
             @click="switchTab('updates')"
           >
@@ -45,9 +51,12 @@
             <span v-if="unreadNotifCount" class="tab-badge">{{ unreadNotifCount }}</span>
           </button>
           <button
+            id="inbox-tab-sent"
             class="inbox-tab"
             :class="{ active: activeTab === 'sent' }"
             role="tab"
+            :tabindex="activeTab === 'sent' ? 0 : -1"
+            aria-controls="inbox-panel-sent"
             :aria-selected="activeTab === 'sent'"
             @click="switchTab('sent')"
           >
@@ -60,12 +69,12 @@
       <!-- ── INBOX TAB ── -->
       <template v-if="activeTab === 'inbox'">
         <!-- Empty state -->
-        <div v-if="allItems.length === 0" class="inbox-empty">
+        <div v-if="allItems.length === 0" id="inbox-panel-inbox" role="tabpanel" aria-labelledby="inbox-tab-inbox" class="inbox-empty">
           <div class="empty-icon"><MailboxIcon :size="36" /></div>
           <div>{{ t.inboxEmpty }}</div>
         </div>
 
-        <div v-else class="inbox-list">
+        <div v-else class="inbox-list" id="inbox-panel-inbox" role="tabpanel" aria-labelledby="inbox-tab-inbox">
 
           <!-- ── Follow request items ── -->
           <div
@@ -96,7 +105,7 @@
                 @click="doAccept(req.id, req.follower_email, req.follower_id)"
                 :disabled="actioning === req.id"
                 :aria-busy="actioning === req.id"
-                :aria-label="actioning === req.id ? t.processing : t.accept"
+                :aria-label="actioning === req.id ? t.processing : `${t.accept}: ${displayLabelFor(req)}`"
               >
                 {{ actioning === req.id ? t.processing : t.accept }}
               </button>
@@ -104,6 +113,8 @@
                 class="follow-decline-btn"
                 @click="doDecline(req.id)"
                 :disabled="actioning === req.id"
+                :aria-busy="actioning === req.id"
+                :aria-label="`${t.decline}: ${displayLabelFor(req)}`"
               >
                 {{ t.decline }}
               </button>
@@ -114,14 +125,9 @@
           <div
             v-for="msg in inbox"
             :key="`msg-${msg.id}`"
-            type="button"
             class="inbox-item inbox-item--btn"
-            :class="{ unread: !msg.read }"
-            :aria-expanded="expanded === msg.id"
-            role="button" tabindex="0"
-            @click="expand(msg)"
-            @keydown.enter.prevent="expand(msg)"
-            @keydown.space.prevent="expand(msg)"
+            :class="{ unread: !msg.read, 'is-expanded': expanded === msg.id }"
+            @click="onItemClick($event, () => expand(msg))"
           >
             <div class="inbox-item-header">
               <div class="inbox-meta">
@@ -133,14 +139,14 @@
                 </template>
                 <!-- Shared dram -->
                 <template v-else>
-                  <span class="inbox-type-pill inbox-type-pill--whisky"><GlassWaterIcon :size="10" style="display:inline;vertical-align:middle;margin-right:3px;" />{{ t.sharedDram }}</span>
+                  <span class="inbox-type-pill inbox-type-pill--whisky"><GlassWaterIcon :size="10" aria-hidden="true" style="display:inline;vertical-align:middle;margin-right:3px;" />{{ t.sharedDram }}</span>
                   <span class="inbox-dot">·</span>
                   <span class="inbox-from">{{ msg.sender_email }}</span>
                   <span class="inbox-dot">·</span>
                   <span class="inbox-date">{{ formatDate(msg.created_at) }}</span>
                 </template>
               </div>
-              <button class="inbox-delete" type="button" @click.stop="confirmDelete(msg.id, false)" :aria-label="t.deleteMessage" :title="t.deleteMessage"><XIcon :size="12" aria-hidden="true" /></button>
+              <button class="inbox-delete" type="button" @click.stop="confirmDelete(msg.id, false)" :aria-label="`${t.deleteMessage}: ${msg.whisky_payload?.name || msg.sender_email || ''}`" :title="t.deleteMessage"><XIcon :size="12" aria-hidden="true" /></button>
             </div>
 
             <!-- Feature request message body -->
@@ -157,12 +163,18 @@
 
             <!-- Shared whisky message body -->
             <template v-else>
-              <div class="inbox-whisky-name">{{ msg.whisky_payload.name }}</div>
+              <button
+                type="button"
+                class="inbox-whisky-name inbox-item-toggle"
+                :aria-expanded="expanded === msg.id"
+                :aria-controls="`inbox-detail-${msg.id}`"
+                @click.stop="expand(msg)"
+              >{{ msg.whisky_payload.name }}</button>
               <div v-if="msg.whisky_payload.distillery" class="inbox-whisky-sub">
                 {{ msg.whisky_payload.distillery }}
                 <template v-if="msg.whisky_payload.age"> · {{ msg.whisky_payload.age }}</template>
               </div>
-              <div v-if="expanded === msg.id" class="inbox-detail">
+              <div v-if="expanded === msg.id" :id="`inbox-detail-${msg.id}`" class="inbox-detail">
                 <div v-if="msg.whisky_payload._message" class="inbox-sender-message">
                   {{ msg.whisky_payload._message }}
                 </div>
@@ -179,7 +191,7 @@
                   </div>
                 </div>
                 <div v-if="msg.whisky_payload.rating" class="inbox-rating">
-                  <StarIcon :size="11" /> {{ msg.whisky_payload.rating }} / 5
+                  <StarIcon :size="11" aria-hidden="true" /> {{ msg.whisky_payload.rating }} / 5
                 </div>
                 <button v-if="msg.whisky_payload.msg_type !== 'feature_request'" type="button" class="inbox-save-btn"
                   :disabled="addedIds.has(msg.id)" @click.stop="addSharedToWishlist(msg)">
@@ -194,7 +206,7 @@
                   </div>
                   <div class="inbox-reply-row">
                     <input v-model="replyText[msg.id]" type="text" class="inbox-reply-input"
-                      :placeholder="t.replyPlaceholder" maxlength="280"
+                      :placeholder="t.replyPlaceholder" :aria-label="t.replyPlaceholder" maxlength="280"
                       @click.stop @keydown.enter.prevent="reply(msg, replyText[msg.id])" />
                     <button type="button" class="inbox-reply-send"
                       :disabled="replying || !(replyText[msg.id] || '').trim()"
@@ -202,9 +214,15 @@
                   </div>
                 </div>
               </div>
-              <div class="inbox-expand-hint" aria-hidden="true">
-                {{ expanded === msg.id ? t.frLess : t.frDetails }}
-              </div>
+              <button
+                type="button"
+                class="inbox-expand-toggle"
+                :aria-expanded="expanded === msg.id"
+                :aria-controls="`inbox-detail-${msg.id}`"
+                @click.stop="expand(msg)"
+              >
+                <span class="inbox-expand-hint" aria-hidden="true">{{ expanded === msg.id ? t.frLess : t.frDetails }}</span>
+              </button>
             </template>
           </div>
 
@@ -213,11 +231,11 @@
 
       <!-- ── UPDATES TAB (persistent notifications) ── -->
       <template v-else-if="activeTab === 'updates'">
-        <div v-if="notifications.length === 0" class="inbox-empty">
+        <div v-if="notifications.length === 0" id="inbox-panel-updates" role="tabpanel" aria-labelledby="inbox-tab-updates" class="inbox-empty">
           <div class="empty-icon"><BellIcon :size="36" /></div>
           <div>{{ t.updatesEmpty }}</div>
         </div>
-        <div v-else class="inbox-list">
+        <div v-else class="inbox-list" id="inbox-panel-updates" role="tabpanel" aria-labelledby="inbox-tab-updates">
           <div
             v-for="n in notifications"
             :key="n.id"
@@ -226,6 +244,7 @@
             role="button" tabindex="0"
             @click="openNotification(n)"
             @keydown.enter.prevent="openNotification(n)"
+            @keydown.space.prevent="openNotification(n)"
           >
             <div class="inbox-item-header">
               <div class="inbox-meta">
@@ -244,31 +263,27 @@
 
       <!-- ── SENT TAB ── -->
       <template v-else-if="activeTab === 'sent'">
-        <div v-if="sentLoading" class="inbox-empty" role="status">
-          <div class="inbox-loading-txt">{{ t.loading }}</div>
+        <div v-if="sentLoading" id="inbox-panel-sent" role="tabpanel" aria-labelledby="inbox-tab-sent" class="inbox-empty">
+          <div class="inbox-loading-txt" role="status">{{ t.loading }}</div>
         </div>
 
-        <div v-else-if="sent.length === 0" class="inbox-empty" role="status">
+        <div v-else-if="sent.length === 0" id="inbox-panel-sent" role="tabpanel" aria-labelledby="inbox-tab-sent" class="inbox-empty">
           <div class="empty-icon"><SendIcon :size="36" /></div>
           <div>{{ t.sentEmpty }}</div>
         </div>
 
-        <div v-else class="inbox-list">
+        <div v-else class="inbox-list" id="inbox-panel-sent" role="tabpanel" aria-labelledby="inbox-tab-sent">
           <div
             v-for="msg in sent"
             :key="`sent-${msg.id}`"
-            type="button"
             class="inbox-item inbox-item--btn"
-            :aria-expanded="expandedSentId === msg.id"
-            role="button" tabindex="0"
-            @click="expandSent(msg)"
-            @keydown.enter.prevent="expandSent(msg)"
-            @keydown.space.prevent="expandSent(msg)"
+            :class="{ 'is-expanded': expandedSentId === msg.id }"
+            @click="onItemClick($event, () => expandSent(msg))"
           >
             <div class="inbox-item-header">
               <div class="inbox-meta">
                 <span class="inbox-type-pill inbox-type-pill--whisky">
-                  <GlassWaterIcon :size="10" style="display:inline;vertical-align:middle;margin-right:3px;" />
+                  <GlassWaterIcon :size="10" aria-hidden="true" style="display:inline;vertical-align:middle;margin-right:3px;" />
                   {{ t.sharedDram }}
                 </span>
                 <span class="inbox-dot">·</span>
@@ -276,16 +291,22 @@
                 <span class="inbox-dot">·</span>
                 <span class="inbox-date">{{ formatDate(msg.created_at) }}</span>
               </div>
-              <button class="inbox-delete" type="button" @click.stop="confirmDelete(msg.id, true)" :aria-label="t.deleteMessage" :title="t.deleteMessage"><XIcon :size="12" aria-hidden="true" /></button>
+              <button class="inbox-delete" type="button" @click.stop="confirmDelete(msg.id, true)" :aria-label="`${t.deleteMessage}: ${msg.whisky_payload?.name || msg.recipient_email || ''}`" :title="t.deleteMessage"><XIcon :size="12" aria-hidden="true" /></button>
             </div>
 
-            <div class="inbox-whisky-name">{{ msg.whisky_payload?.name }}</div>
+            <button
+              type="button"
+              class="inbox-whisky-name inbox-item-toggle"
+              :aria-expanded="expandedSentId === msg.id"
+              :aria-controls="`inbox-sent-detail-${msg.id}`"
+              @click.stop="expandSent(msg)"
+            >{{ msg.whisky_payload?.name }}</button>
             <div v-if="msg.whisky_payload?.distillery" class="inbox-whisky-sub">
               {{ msg.whisky_payload.distillery }}
               <template v-if="msg.whisky_payload.age"> · {{ msg.whisky_payload.age }}</template>
             </div>
 
-            <div v-if="expandedSentId === msg.id" class="inbox-detail">
+            <div v-if="expandedSentId === msg.id" :id="`inbox-sent-detail-${msg.id}`" class="inbox-detail">
               <div v-if="msg.whisky_payload?._message" class="inbox-sender-message">
                 {{ msg.whisky_payload._message }}
               </div>
@@ -302,12 +323,18 @@
                 </div>
               </div>
               <div v-if="msg.whisky_payload?.rating" class="inbox-rating">
-                <StarIcon :size="11" /> {{ msg.whisky_payload.rating }} / 5
+                <StarIcon :size="11" aria-hidden="true" /> {{ msg.whisky_payload.rating }} / 5
               </div>
             </div>
-            <div class="inbox-expand-hint" aria-hidden="true">
-              {{ expandedSentId === msg.id ? t.frLess : t.frDetails }}
-            </div>
+            <button
+              type="button"
+              class="inbox-expand-toggle"
+              :aria-expanded="expandedSentId === msg.id"
+              :aria-controls="`inbox-sent-detail-${msg.id}`"
+              @click.stop="expandSent(msg)"
+            >
+              <span class="inbox-expand-hint" aria-hidden="true">{{ expandedSentId === msg.id ? t.frLess : t.frDetails }}</span>
+            </button>
           </div>
         </div>
       </template>
@@ -350,7 +377,7 @@ const pendingPalates = ref({})
 const previewMatch = ref(null)
 
 function pendingPalate(req) { return pendingPalates.value[req.follower_id] || null }
-function displayLabelFor(req) { return displayNameFromEmail(req.follower_email) }
+function displayLabelFor(req) { return displayNameFromEmail(req.follower_email, t.value.dramFriend || 'Dram friend') }
 function pendingMatchLine(req) {
   const m = pendingPalate(req)
   if (!m) return ''
@@ -401,13 +428,40 @@ const allItems = computed(() =>
 )
 
 onMounted(async () => {
-  await Promise.all([loadInbox(), loadSubscriptions(), loadNotifications()])
+  try {
+    await Promise.all([loadInbox(), loadSubscriptions(), loadNotifications()])
+  } catch (e) {
+    // A failed load must not look like an empty inbox.
+    console.error('Inbox load failed:', e)
+    toast('⚠ ' + t.value.loadFailed)
+  }
   await Promise.allSettled(pendingRequests.value.map(req =>
     loadPalate(req.follower_id).then(data => {
       if (data) pendingPalates.value = { ...pendingPalates.value, [req.follower_id]: data }
     })
   ))
 })
+
+// Card-body click toggles the item, but only when the click did not land on a
+// real control (buttons/inputs inside the detail handle their own events).
+function onItemClick(e, toggle) {
+  if (e.target.closest('button, input, textarea, select, a, label')) return
+  toggle()
+}
+
+const INBOX_TABS = ['inbox', 'updates', 'sent']
+function onTabKeydown(e) {
+  if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return
+  e.preventDefault()
+  const idx = INBOX_TABS.indexOf(activeTab.value)
+  let nextIdx = idx
+  if (e.key === 'ArrowRight') nextIdx = (idx + 1) % INBOX_TABS.length
+  else if (e.key === 'ArrowLeft') nextIdx = (idx - 1 + INBOX_TABS.length) % INBOX_TABS.length
+  else if (e.key === 'Home') nextIdx = 0
+  else if (e.key === 'End') nextIdx = INBOX_TABS.length - 1
+  switchTab(INBOX_TABS[nextIdx])
+  document.getElementById(`inbox-tab-${INBOX_TABS[nextIdx]}`)?.focus()
+}
 
 async function switchTab(tab) {
   activeTab.value = tab
@@ -485,8 +539,12 @@ async function doMarkAllNotifsRead() {
 
 function openNotification(n) {
   markNotifRead(n.id)
-  // Take the notification's CTA to where it happened.
-  if (n.type === 'badge') statsOpen.value = true
+  // Take the notification's CTA to where it happened. Close the inbox first so
+  // Escape returns to the app, not to a stacked still-open inbox.
+  if (n.type === 'badge') {
+    emit('close')
+    statsOpen.value = true
+  }
 }
 
 function senderName(email) {
@@ -697,7 +755,7 @@ function formatDate(iso) {
 .inbox-reply-chip:hover:not(:disabled) { border-color: var(--amber); color: var(--amber-light); }
 .inbox-reply-row { display: flex; gap: 6px; }
 .inbox-reply-input { flex: 1; min-width: 0; padding: 8px 10px; border-radius: 6px; border: 0.5px solid var(--border); background: var(--bg-card); color: var(--text-primary); font: inherit; font-size: 0.78rem; }
-.inbox-reply-input:focus { outline: none; border-color: var(--amber); }
+.inbox-reply-input:focus { border-color: var(--amber); box-shadow: 0 0 0 3px rgba(200,130,42,0.35); }
 .inbox-reply-send { padding: 8px 14px; border-radius: 6px; border: 0.5px solid var(--amber); background: var(--amber); color: var(--on-amber); font: inherit; font-size: 0.78rem; font-weight: 600; cursor: pointer; }
 .inbox-reply-send:disabled, .inbox-reply-chip:disabled { opacity: 0.5; cursor: default; }
 .inbox-item--btn {
@@ -929,13 +987,50 @@ function formatDate(iso) {
   color: var(--peat-light);
   margin-bottom: 4px;
 }
+.inbox-item-toggle {
+  display: block;
+  width: 100%;
+  text-align: left;
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+}
+.inbox-whisky-name.inbox-item-toggle {
+  padding: 6px 0;
+  min-height: 32px;
+  font-family: 'Inter', sans-serif;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  font-size: 1rem;
+  color: var(--text-primary);
+  line-height: 1.3;
+  margin-bottom: 2px;
+}
+.inbox-whisky-name.inbox-item-toggle:hover { color: var(--amber-light); }
+.inbox-expand-toggle {
+  display: block;
+  width: 100%;
+  background: none;
+  border: none;
+  padding: 8px 0 0;
+  text-align: left;
+  cursor: pointer;
+  min-height: 40px;
+}
 .inbox-expand-hint {
+  display: inline-block;
   font-family: 'JetBrains Mono', monospace;
   font-size:0.75rem;
-  color: var(--peat-light);
-  opacity: 0.5;
+  color: var(--text-secondary);
   margin-top: 6px;
   letter-spacing: 0.05em;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+@media (pointer: coarse) {
+  .inbox-delete { min-width: 40px; min-height: 40px; }
+  .inbox-reply-send, .inbox-reply-chip { min-height: 40px; }
 }
 
 /* Expanded detail */
