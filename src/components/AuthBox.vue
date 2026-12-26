@@ -36,7 +36,7 @@
       {{ loading ? (tab === 'login' ? t.signingIn : t.creatingAccount) : (tab === 'login' ? t.signIn : t.createAccount) }}
     </button>
     </div>
-    <button v-if="resendEmail || (tab === 'register' && email.trim())" type="button" class="forgot-link auth-resend" :disabled="resending || resent" @click="resend">
+    <button v-if="resendEmail || email.trim()" type="button" class="forgot-link auth-resend" :disabled="resending || resent" @click="resend">
       {{ resent ? t.confirmationResent : (resending ? t.sending : t.resendConfirmation) }}
     </button>
     <button v-if="tab === 'login'" type="button" class="forgot-link" :disabled="forgotBusy" :aria-busy="forgotBusy" @click="forgot">{{ t.forgotPassword }}</button>

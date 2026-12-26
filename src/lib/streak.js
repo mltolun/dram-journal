@@ -24,24 +24,41 @@ export function prevIsoWeek(weekStr) {
 }
 
 /**
- * @param {Array<string|Date>} dates  tasting timestamps
- * @param {Date} [today]
- * @returns {{ weeks: number, loggedThisWeek: boolean }}
+ * Current weekly logging streak. One freeze is earned every 4 logged weeks
+ * (at most one banked) and is spent automatically to bridge a missed week.
+ * @returns {{ weeks: number, loggedThisWeek: boolean, frozen?: boolean }}
+ *   `frozen` is set while the current streak is surviving thanks to a freeze.
  */
 export function weekStreak(dates, today = new Date()) {
-  const valid = (dates || []).map(d => new Date(d)).filter(d => !isNaN(d.getTime()))
-  if (!valid.length) return { weeks: 0, loggedThisWeek: false }
+  const logged = [...new Set(
+    dates.filter(Boolean).map(d => new Date(d)).filter(d => !Number.isNaN(d.getTime())).map(isoWeek)
+  )].sort()
   const thisWeek = isoWeek(today)
-  const lastWeek = prevIsoWeek(thisWeek)
-  const weeks = [...new Set(valid.map(isoWeek))].sort().reverse()
-  if (weeks[0] !== thisWeek && weeks[0] !== lastWeek) return { weeks: 0, loggedThisWeek: false }
 
-  let streak = 0
-  let expected = weeks[0]
-  for (const week of weeks) {
-    if (week !== expected) break
-    streak++
-    expected = prevIsoWeek(expected)
+  // Weeks without a log between two logged (or current) weeks, capped at 2.
+  const missedBetween = (from, to) => {
+    let w = prevIsoWeek(to)
+    let n = 0
+    while (w > from && n < 2) { n++; w = prevIsoWeek(w) }
+    return n
   }
-  return { weeks: streak, loggedThisWeek: weeks[0] === thisWeek }
+
+  let weeks = 0
+  let freezes = 0
+  let frozenAt = 0 // streak length when a freeze was last spent
+  let prev = null
+  for (const week of logged.filter(w => w <= thisWeek)) {
+    const missed = prev ? missedBetween(prev, week) : 0
+    if (missed > freezes) { weeks = 0; freezes = 0; frozenAt = 0 }
+    else if (missed) { freezes -= missed; frozenAt = weeks + 1 }
+    weeks++
+    if (weeks % 4 === 0) freezes = 1
+    prev = week
+  }
+
+  const loggedThisWeek = prev === thisWeek
+  const missed = prev && !loggedThisWeek ? missedBetween(prev, thisWeek) : 0
+  if (!prev || missed > freezes) return { weeks: 0, loggedThisWeek: false }
+  const frozen = missed > 0 || (frozenAt > 0 && weeks === frozenAt)
+  return frozen ? { weeks, loggedThisWeek, frozen } : { weeks, loggedThisWeek }
 }

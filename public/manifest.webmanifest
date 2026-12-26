@@ -1,0 +1,10 @@
+{
+  "name": "The Dram Journal",
+  "short_name": "Dram Journal",
+  "start_url": "/app",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#1e1408",
+  "theme_color": "#1e1408",
+  "icons": [{ "src": "/icons/favicon.svg", "sizes": "any", "type": "image/svg+xml" }]
+}

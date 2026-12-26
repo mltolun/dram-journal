@@ -95,7 +95,10 @@
         </div>
 
         <!-- ── Streak + next badge (phones; desktop shows these in the sidebar) ── -->
-        <ProgressStrip v-if="activeList === 'journal'" />        <div v-if="activeItems.length > 0 && syncStatus !== 'loading' && activeList !== 'feed' && activeList !== 'stats' && viewMode !== 'timeline'" class="result-count" role="status">
+        <ProgressStrip v-if="activeList === 'journal'" />
+        <NextBestAction v-if="activeList === 'journal' && journal.length > 0 && syncStatus !== 'loading'" />
+        <FirstRunChecklist v-if="activeList === 'journal' && syncStatus !== 'loading' && !loadError" />
+        <div v-if="activeItems.length > 0 && syncStatus !== 'loading' && activeList !== 'feed' && activeList !== 'stats' && viewMode !== 'timeline'" class="result-count" role="status">
           {{ t.resultWhiskies(activeItems.length) }}
           <button v-if="isFiltering" class="result-count-clear" @click="clearSearchAndFilters">{{ t.clearSearchFilters }}</button>
         </div>
@@ -288,9 +291,14 @@
             <SearchIcon :size="14" aria-hidden="true" />
             <span class="fab-menu-label">{{ t.searchCatalogue }}<span v-if="fabLastPath === 'catalogue'" class="last-used-tag">{{ t.lastUsed }}</span></span>
           </button>
-          <button class="fab-menu-item" @click.stop="chooseFab('scan')" role="menuitem">
+          <button class="fab-menu-item" @click.stop="chooseFab('scan')" role="menuitem" :disabled="quotaReached">
             <CameraIcon :size="14" aria-hidden="true" />
-            <span class="fab-menu-label">{{ t.scanBottle }}<span v-if="fabLastPath === 'scan'" class="last-used-tag">{{ t.lastUsed }}</span></span>
+            <span class="fab-menu-label">
+              {{ t.scanBottle }}
+              <span v-if="fabLastPath === 'scan'" class="last-used-tag">{{ t.lastUsed }}</span>
+              <span v-if="!quotaReached" class="scan-quota-badge">{{ t.scansLeft(DAILY_SCAN_CAP - scansToday) }}</span>
+              <span v-else class="scan-quota-badge scan-quota-badge--full">{{ t.dailyScanLimit }}</span>
+            </span>
           </button>
         </div>
       </transition>
@@ -359,6 +367,7 @@
 <script setup>
 import { storage } from '../lib/storage.js'
 import { ref, computed, watch, onMounted, onBeforeUnmount, defineAsyncComponent } from 'vue'
+import { sb } from '../lib/supabase.js'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuth, currentUser } from '../composables/useAuth.js'
 import { useWhiskies, journal, wishlist, trash, dramLogs } from '../composables/useWhiskies.js'
@@ -400,6 +409,8 @@ import WhiskyCard          from '../components/WhiskyCard.vue'
 import WhiskyModal         from '../components/WhiskyModal.vue'
 import PostSaveSharePrompt from '../components/PostSaveSharePrompt.vue'
 import ProgressStrip       from '../components/ProgressStrip.vue'
+import FirstRunChecklist   from '../components/FirstRunChecklist.vue'
+import NextBestAction     from '../components/NextBestAction.vue'
 
 // Opened on demand — kept out of the initial /app download.
 const ComparePanel         = defineAsyncComponent(() => import('../components/ComparePanel.vue'))
@@ -462,6 +473,28 @@ const quickLogMode   = ref(false)
 const wishlistShareOpen = ref(false)
 const sessionChecked = ref(false)
 
+// Scan quota (mirrors ScanModal.DAILY_CAP) so the FAB/toolbar can show
+// remaining scans before the user opens the scanner.
+const DAILY_SCAN_CAP = 20
+const scansToday = ref(0)
+const quotaReached = computed(() => scansToday.value >= DAILY_SCAN_CAP)
+
+async function fetchScansToday() {
+  if (!currentUser.value?.id) return
+  const today = new Date().toISOString().split('T')[0]
+  try {
+    const { count, error } = await sb
+      .from('scan_log')
+      .select('*', { count: 'exact', head: true })
+      .eq('user_id', currentUser.value.id)
+      .gte('created_at', today)
+    if (error) throw error
+    scansToday.value = count ?? 0
+  } catch (e) {
+    console.warn('[scan quota] could not load daily count:', e?.message)
+  }
+}
+
 // FAB
 const fabOpen = ref(false)
 const fabWrap = ref(null)
@@ -506,12 +539,14 @@ onMounted(() => {
   document.addEventListener('keydown', onGlobalKeydown)
   window.addEventListener('dj:open-add', openAddModal)
   window.addEventListener('dj:open-friends', onOpenFriendsEvent)
+  window.addEventListener('dj:open-whisky', onOpenWhiskyEvent)
 })
 onBeforeUnmount(() => {
   document.removeEventListener('click', onFabClickOutside)
   document.removeEventListener('keydown', onGlobalKeydown)
   window.removeEventListener('dj:open-add', openAddModal)
   window.removeEventListener('dj:open-friends', onOpenFriendsEvent)
+  window.removeEventListener('dj:open-whisky', onOpenWhiskyEvent)
 })
 
 watch(activeList, () => {
@@ -892,13 +927,30 @@ onMounted(async () => {
   if (session) {
     applyDeepLink()
     await initUserData()
+    await fetchScansToday()
+    trackDayReturns()
   }
 })
 
+// Day-1 / day-7 retention events, counted from account creation, once each.
+function trackDayReturns() {
+  const user = currentUser.value
+  if (!user?.created_at) return
+  const days = Math.floor((Date.now() - new Date(user.created_at).getTime()) / 86400000)
+  const event = days === 1 ? 'day1_return' : days >= 7 && days < 14 ? 'day7_return' : null
+  const key = `dj_${event}_${user.id}`
+  if (!event || storage.get(key)) return
+  storage.set(key, '1')
+  track(event)
+}
+
 // Handle login that happens after the component is already mounted
 // (onMounted ran while user was on the login screen, so getSession() returned null)
+watch(scanOpen, (open) => { if (!open) fetchScansToday() })
+
 watch(currentUser, async (newUser, oldUser) => {
   if (newUser && !oldUser) {
+    trackDayReturns()
     const returnTo = route.query.returnTo
     if (typeof returnTo === 'string' && returnTo.startsWith('/') && !returnTo.startsWith('//') && !returnTo.startsWith('/app')) {
       await router.replace(returnTo)
@@ -954,6 +1006,11 @@ function openAddModal() {
   isViewMode.value    = false
   quickLogMode.value  = false
   modalOpen.value = true
+}
+
+function onOpenWhiskyEvent(e) {
+  const w = whiskies.value.find(x => String(x.id) === String(e.detail?.id))
+  if (w) openViewModal(w)
 }
 
   function openViewModal(w) {
@@ -1028,20 +1085,9 @@ async function reload() {
 }
 
 async function doDelete(w) {
-  if (w.list === 'wishlist') {
-    if (!(await confirmAction({ message: t.value.confirmDeleteWishlist(w.name), confirmLabel: t.value.deletePermanently, danger: true }))) return
-    try {
-      await deleteWhisky(w.id)
-      if (w.photo_url) deletePhoto(w.id, null, w.photo_url)
-      toast(t.value.deleted)
-    } catch (err) {
-      console.error('deleteWhisky failed:', err)
-      toast('⚠ ' + t.value.actionFailed)
-    }
-    return
-  }
-  // Journal delete is reversible (trash), so skip the modal confirm and
-  // offer Undo in the toast instead — one tap, fully recoverable.
+  // Both journal and wishlist deletes are reversible (trash + Undo), so the
+  // mental model is consistent: the trash can always be undone, and a
+  // wishlist bottle returns to the wishlist (not the journal) on restore.
   try {
     await moveToTrash(w.id)
     selected.value = selected.value.filter(id => id !== w.id)
@@ -1108,7 +1154,9 @@ function onScanSaved(w) {
 }
 
 function onSaved(w) {
-  track('whisky_saved', { isFirst: journal.value.length <= 1, list: w.list || activeList.value, editing: !!editingWhisky.value })
+  const isFirst = !editingWhisky.value && journal.value.length === 1
+  track('whisky_saved', { isFirst, list: w.list || activeList.value, editing: !!editingWhisky.value })
+  if (isFirst) track('first_whisky_saved', { list: w.list || activeList.value })
   modalOpen.value = false
   selectedWhiskyId.value = ''
   quickLogMode.value = false
@@ -1405,6 +1453,22 @@ function onSaved(w) {
 .fab-menu-leave-active { transition: opacity 0.1s, transform 0.1s; }
 .fab-menu-enter-from,
 .fab-menu-leave-to { opacity: 0; transform: scale(0.92) translateY(8px); }
+
+/* Scan quota badge shown inside the FAB scan menu item */
+.scan-quota-badge {
+  font-size: 0.68rem;
+  font-weight: 600;
+  color: var(--peat-light);
+  border: 0.5px solid var(--border-hi);
+  border-radius: 999px;
+  padding: 1px 7px;
+  margin-left: 6px;
+  white-space: nowrap;
+}
+.scan-quota-badge--full {
+  color: var(--danger);
+  border-color: var(--danger);
+}
 
 /* ── Result count / empty actions / skeletons / selection bar ── */
 .show-more-btn { margin: 18px auto 0; display: flex; }

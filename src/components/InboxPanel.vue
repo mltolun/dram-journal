@@ -141,12 +141,12 @@
                 <template v-else>
                   <span class="inbox-type-pill inbox-type-pill--whisky"><GlassWaterIcon :size="10" aria-hidden="true" style="display:inline;vertical-align:middle;margin-right:3px;" />{{ t.sharedDram }}</span>
                   <span class="inbox-dot">·</span>
-                  <span class="inbox-from">{{ msg.sender_email }}</span>
+                  <span class="inbox-from">{{ senderLabel(msg) }}</span>
                   <span class="inbox-dot">·</span>
                   <span class="inbox-date">{{ formatDate(msg.created_at) }}</span>
                 </template>
               </div>
-              <button class="inbox-delete" type="button" @click.stop="confirmDelete(msg.id, false)" :aria-label="`${t.deleteMessage}: ${msg.whisky_payload?.name || msg.sender_email || ''}`" :title="t.deleteMessage"><XIcon :size="12" aria-hidden="true" /></button>
+              <button class="inbox-delete" type="button" @click.stop="confirmDelete(msg.id, false)" :aria-label="`${t.deleteMessage}: ${msg.whisky_payload?.name || senderLabel(msg)}`" :title="t.deleteMessage"><XIcon :size="12" aria-hidden="true" /></button>
             </div>
 
             <!-- Feature request message body -->
@@ -199,6 +199,10 @@
                 </button>
 
                 <!-- Reply closes the loop: without it a shared dram is one-way. -->
+                <div class="inbox-safety">
+                  <button type="button" class="inbox-safety-btn" @click.stop="doReport(msg)">{{ t.report }}</button>
+                  <button type="button" class="inbox-safety-btn" @click.stop="doBlock(msg)">{{ t.block }}</button>
+                </div>
                 <div v-if="msg.whisky_payload.msg_type !== 'feature_request'" class="inbox-reply">
                   <div class="inbox-reply-presets">
                     <button v-for="p in replyPresets" :key="p" type="button" class="inbox-reply-chip"
@@ -363,6 +367,7 @@ import { useConfirm } from '../composables/useConfirm.js'
 import { useWhiskies } from '../composables/useWhiskies.js'
 import { useTasteMatches } from '../composables/useTasteMatches.js'
 import TastePalatePreview from './TastePalatePreview.vue'
+import { blockUser, reportMessage } from '../lib/blocking.js'
 import { displayNameFromEmail, kindLabelKey, matchKind, matchReasons } from '../lib/tasteMatches.js'
 import { pickImportFields } from '../lib/shareImport.js'
 import { track } from '../lib/analytics.js'
@@ -538,6 +543,7 @@ async function doMarkAllNotifsRead() {
 }
 
 function openNotification(n) {
+  track('notification_opened', { type: n.type })
   markNotifRead(n.id)
   // Take the notification's CTA to where it happened. Close the inbox first so
   // Escape returns to the app, not to a stacked still-open inbox.
@@ -555,6 +561,7 @@ function notifTitle(n) {
   if (n.type === 'badge') return n.payload?.badge_name || t.value.notifBadge
   if (n.type === 'follow_accepted') return t.value.followAcceptedTitle(senderName(n.actor_email || n.payload?.from_email))
   if (n.type === 'follow_request') return t.value.followRequestTitle?.(senderName(n.actor_email || n.payload?.from_email)) || t.value.notifFollow
+  if (n.payload?.kind === 'referral') return t.value.notifReferral
   return t.value.notifFollow
 }
 
@@ -609,6 +616,33 @@ async function confirmDelete(id, isSent) {
     toast(t.value.deleted)
   } catch (e) {
     console.error('delete message failed:', e)
+    toast('⚠ ' + t.value.actionFailed)
+  }
+}
+
+function senderLabel(msg) {
+  return displayNameFromEmail(msg.sender_email, t.value.dramFriend)
+}
+
+async function doReport(msg) {
+  if (!(await confirmAction({ message: t.value.confirmReport, confirmLabel: t.value.report }))) return
+  try {
+    await reportMessage(msg)
+    toast(t.value.reportSent)
+  } catch (e) {
+    console.error('report failed:', e)
+    toast('⚠ ' + t.value.actionFailed)
+  }
+}
+
+async function doBlock(msg) {
+  if (!(await confirmAction({ message: t.value.confirmBlock(senderLabel(msg)), confirmLabel: t.value.block, danger: true }))) return
+  try {
+    await blockUser(msg.sender_id)
+    await loadSubscriptions()
+    toast(t.value.userBlocked)
+  } catch (e) {
+    console.error('block failed:', e)
     toast('⚠ ' + t.value.actionFailed)
   }
 }
@@ -1101,4 +1135,6 @@ function formatDate(iso) {
   color: var(--amber);
   margin-top: 4px;
 }
+.inbox-safety { display: flex; gap: 12px; justify-content: flex-end; margin-top: 8px; }
+.inbox-safety-btn { background: none; border: none; color: var(--peat-light); font: inherit; font-size: 0.72rem; text-decoration: underline; cursor: pointer; min-height: 32px; }
 </style>

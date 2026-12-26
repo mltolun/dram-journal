@@ -1,5 +1,6 @@
 import { ref, computed } from 'vue'
 import { sb } from '../lib/supabase.js'
+import { storage } from '../lib/storage.js'
 import { currentUser } from './useAuth.js'
 import { useSubscriptions } from './useSubscriptions.js'
 
@@ -301,11 +302,17 @@ export function useWhiskies() {
 
   async function moveToTrash(id) {
     const now = new Date().toISOString()
+    // Remember which list the item came from so restore can send it back
+    // (journal entries return to the journal, wishlist entries to the wishlist).
+    const w = whiskies.value.find(x => x.id === id)
+    if (w && w.list !== 'trash') storage.set(`dj_trash_orig_${id}`, w.list)
     await updateWhisky(id, { list: 'trash', deleted_at: now })
   }
 
   async function restoreFromTrash(id) {
-    await updateWhisky(id, { list: 'journal', deleted_at: null })
+    const originalList = storage.get(`dj_trash_orig_${id}`) || 'journal'
+    storage.remove(`dj_trash_orig_${id}`)
+    await updateWhisky(id, { list: originalList, deleted_at: null })
   }
 
   async function moveToJournal(id) {

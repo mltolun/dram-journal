@@ -11,6 +11,7 @@
         <span class="ps-badge-count">{{ nextBadge.current }}/{{ nextBadge.target }}</span>
       </span>
       <span class="ps-track" aria-hidden="true"><span class="ps-fill" :style="{ width: pct + '%' }"></span></span>
+      <span v-if="!quest.done" class="ps-quest">{{ t.questTitle }}: {{ t[quest.id](quest.current, quest.target) }}</span>
     </span>
     <span v-else class="ps-badge ps-badge-name">{{ t.allBadgesEarned }}</span>
     <ChevronRightIcon :size="14" class="ps-chevron" aria-hidden="true" />
@@ -18,7 +19,9 @@
 </template>
 
 <script setup>
-import { computed } from 'vue'
+import { computed, watch } from 'vue'
+import { storage } from '../lib/storage.js'
+import { track } from '../lib/analytics.js'
 import { Flame as FlameIcon, ChevronRight as ChevronRightIcon } from 'lucide-vue-next'
 import { useI18n } from '../composables/useI18n.js'
 import { useBadges } from '../composables/useBadges.js'
@@ -27,12 +30,19 @@ import { statsOpen } from '../composables/usePanels.js'
 import { weekStreak } from '../lib/streak.js'
 
 const { t } = useI18n()
-const { badges } = useBadges()
+const { badges, quest } = useBadges()
 
 const visible = computed(() => journal.value.length > 0)
 
 const streak = computed(() => weekStreak(dramLogs.value.map(l => l.tasted_at || l.created_at)))
 const streakDue = computed(() => streak.value.weeks >= 1 && !streak.value.loggedThisWeek)
+
+// Record each spent freeze once.
+watch(streak, (s) => {
+  if (!s.frozen || storage.get('dj_streak_frozen') === String(s.weeks)) return
+  storage.set('dj_streak_frozen', s.weeks)
+  track('streak_frozen', { weeks: s.weeks })
+}, { immediate: true })
 
 // A due streak is a call to action, not a statistic: go straight to logging.
 function onStripClick() {
@@ -53,6 +63,8 @@ const pct = computed(() =>
 
 <style scoped>
 .progress-strip { display: none; }
+
+.ps-quest { font-size: 0.72rem; color: var(--peat-light); }
 
 @media (max-width: 768px) {
   .progress-strip {

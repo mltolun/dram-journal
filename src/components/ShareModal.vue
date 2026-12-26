@@ -373,6 +373,7 @@ async function ensureShareUrl() {
     }
 
     shareUrl.value = shareUrlFor(shareId)
+    storage.set('dj_has_shared', '1')
     track('share_link_created', {})
     try { storage.set('dj_share_count', String((parseInt(storage.get('dj_share_count') || '0', 10) || 0) + 1)) } catch {}
     tip.value = t.value.linkPublicDram

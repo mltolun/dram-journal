@@ -19,6 +19,12 @@
           <span v-if="totalInboxCount" class="header-icon-badge">{{ totalInboxCount }}</span>
         </button>
 
+        <!-- Unified notification centre -->
+        <button type="button" class="header-icon-btn" @click="openNotifications" :aria-label="`${t.notificationsCenterTitle}${unreadNotifCount ? ` (${unreadNotifCount})` : ''}`">
+          <BellIcon :size="17" aria-hidden="true" />
+          <span v-if="unreadNotifCount" class="header-icon-badge">{{ unreadNotifCount > 9 ? '9+' : unreadNotifCount }}</span>
+        </button>
+
         <!-- Avatar + dropdown -->
         <div class="avatar-wrap" ref="avatarWrap" @focusout="onWrapFocusOut">
           <button
@@ -114,6 +120,7 @@
   </header>
 
   <InboxPanel v-if="inboxOpen" @close="inboxOpen = false" />
+  <NotificationsCenter v-if="notificationsOpen" @close="notificationsOpen = false" />
   <AdminFeaturePanel v-if="adminOpen" @close="adminOpen = false" />
 </template>
 
@@ -135,15 +142,17 @@ import { unreadCount } from '../composables/useMessages.js'
 import { useNotifications, unreadNotifCount } from '../composables/useNotifications.js'
 import { pendingRequests } from '../composables/useSubscriptions.js'
 const InboxPanel        = defineAsyncComponent(() => import('./InboxPanel.vue'))
+const NotificationsCenter = defineAsyncComponent(() => import('./NotificationsCenter.vue'))
 const AdminFeaturePanel = defineAsyncComponent(() => import('./AdminFeaturePanel.vue'))
 import { useFeatureRequests, featureRequests } from '../composables/useFeatureRequests.js'
-import { featureOpen, inboxOpen, emailPrefsOpen } from '../composables/usePanels.js'
+import { featureOpen, inboxOpen, notificationsOpen, emailPrefsOpen } from '../composables/usePanels.js'
 import {
   Inbox as InboxIcon,
   Download as DownloadIcon,
   Upload as UploadIcon,
   Settings as SettingsIcon,
   Globe as GlobeIcon,
+  Bell as BellIcon,
   LogOut as LogOutIcon,
   Sun as SunIcon,
   Moon as MoonIcon,
@@ -177,12 +186,12 @@ const openRequestCount = computed(() =>
 )
 
 const totalInboxCount = computed(() =>
-  unreadCount.value + pendingRequests.value.length + unreadNotifCount.value
+  unreadCount.value + pendingRequests.value.length
 )
 
 // Unread cue in the tab title, for people who keep the app in a background tab.
 const BASE_TITLE = 'The Dram Journal – Whisky Tasting Journal & Collection Tracker'
-watch(totalInboxCount, (n) => {
+watch(() => totalInboxCount.value + unreadNotifCount.value, (n) => {
   document.title = n ? `(${n}) ${BASE_TITLE}` : BASE_TITLE
 }, { immediate: true })
 
@@ -299,6 +308,11 @@ function setTheme(t) {
 function openAdminPanel() {
   menuOpen.value = false
   adminOpen.value = true
+}
+
+// Unified notification centre.
+function openNotifications() {
+  notificationsOpen.value = true
 }
 
 let deletingData = false

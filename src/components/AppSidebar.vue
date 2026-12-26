@@ -18,6 +18,8 @@
       </div>
 
       <!-- Next-badge progress -->
+      <button v-if="streakDue" type="button" class="qs-due" @click="openAdd">{{ t.streakDue(streak.weeks) }}</button>
+      <div v-if="journal.length && !quest.done" class="qs-quest">{{ t.questTitle }}: {{ t[quest.id](quest.current, quest.target) }}</div>
       <template v-if="nextBadge && earnedCount < badges.length">
         <div class="qs-row">
           <component :is="BADGE_ICON_MAP[nextBadge.icon]" :size="14" class="qs-icon" aria-hidden="true" />
@@ -152,7 +154,8 @@ const BADGE_ICON_MAP = { GlassWater: GlassWaterIcon, Hash, Trophy, Globe, Flame,
 
 import { useI18n } from '../composables/useI18n.js'
 import { useBadges } from '../composables/useBadges.js'
-import { journal } from '../composables/useWhiskies.js'
+import { weekStreak } from '../lib/streak.js'
+import { journal, dramLogs } from '../composables/useWhiskies.js'
 import { pendingRequests } from '../composables/useSubscriptions.js'
 import { statsOpen, subsOpen, featureOpen } from '../composables/usePanels.js'
 const StatsPanel          = defineAsyncComponent(() => import('./StatsPanel.vue'))
@@ -163,7 +166,10 @@ defineProps({ activeList: String })
 defineEmits(['setList'])
 
 const { t } = useI18n()
-const { badges, earnedCount } = useBadges()
+const { badges, earnedCount, quest } = useBadges()
+const streak = computed(() => weekStreak(dramLogs.value.map(l => l.tasted_at || l.created_at)))
+const streakDue = computed(() => streak.value.weeks >= 1 && !streak.value.loggedThisWeek)
+const openAdd = () => window.dispatchEvent(new Event('dj:open-add'))
 
 const moreOpen     = ref(false)
 
@@ -508,6 +514,8 @@ const nextBadgePct = computed(() => {
     text-align: center;
   }
 }
+.qs-due { width: calc(100% - 36px); margin: 6px 18px; padding: 8px; border: 0.5px solid var(--amber); border-radius: 8px; background: none; color: var(--amber-light); font: inherit; font-size: 0.78rem; cursor: pointer; }
+.qs-quest { font-size: 0.72rem; color: var(--peat-light); margin: 6px 18px; }
 </style>
 
 <!--
@@ -579,4 +587,6 @@ const nextBadgePct = computed(() => {
   .more-pop-enter-from,
   .more-pop-leave-to { opacity: 0; transform: translateY(6px) scale(0.97); }
 }
+.qs-due { width: calc(100% - 36px); margin: 6px 18px; padding: 8px; border: 0.5px solid var(--amber); border-radius: 8px; background: none; color: var(--amber-light); font: inherit; font-size: 0.78rem; cursor: pointer; }
+.qs-quest { font-size: 0.72rem; color: var(--peat-light); margin: 6px 18px; }
 </style>

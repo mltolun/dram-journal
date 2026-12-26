@@ -16,7 +16,7 @@
 
 import { createClient } from '@supabase/supabase-js'
 import { sendWeeklyEmail } from './send-recommendations-email.js'
-import { wantsEmail, recordSend, isSuppressed, isLocalMorning } from './lib/email-prefs.js'
+import { wantsEmail, recordSend, sentToday, isSuppressed, isLocalMorning } from './lib/email-prefs.js'
 import { selectRecommendations } from './lib/recommendations.js'
 import { computeTasteMatches, displayNameFor, tasteOptInEligible } from './lib/taste-matches.js'
 
@@ -201,6 +201,8 @@ async function main() {
           console.log(`   · weekly e-mail switched off for ${userId.slice(0, 8)}… — app picks saved only`)
         } else if (await isSuppressed(sb, user.email)) {
           console.log(`   · suppressed address (bounced/complained) for ${userId.slice(0, 8)}…`)
+        } else if (await sentToday(sb, user.email)) {
+          console.log(`   · already mailed today, weekly deferred for ${userId.slice(0, 8)}…`)
         } else {
           const followerActivity = await fetchFollowerActivity(userId)
           if (followerActivity.length > 0) {

@@ -202,6 +202,8 @@ async function doImport() {
   try {
     await insertWhisky({ id: Date.now(), ...fields, list: 'wishlist' })
     track('share_imported', { via: 'dram' })
+    // Best-effort: the database ignores accounts older than a week.
+    Promise.resolve(sb.rpc?.('record_referral', { p_share_id: String(route.params.id) })).catch(() => {})
     toast(t.value.addedToWishlist(whisky.value.name))
     router.push({ path: '/app', query: { list: 'wishlist' } })
   } catch (e) {

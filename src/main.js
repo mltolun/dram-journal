@@ -37,6 +37,9 @@ async function init() {
 
   createApp(App).use(router).mount('#app')
   if (goToReset) router.replace('/reset')
+  if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+    navigator.serviceWorker.register('/sw.js').catch(() => {})
+  }
 }
 
 init()

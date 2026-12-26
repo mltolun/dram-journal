@@ -43,6 +43,13 @@ export function useFeed() {
          nameMap.set(s.following_id, displayNameFromEmail(email))
        }
        displayNames.value = nameMap
+       // Prefer the name people chose; the email-derived one is the fallback.
+       Promise.resolve(sb.rpc?.('get_display_names', { p_ids: [...nameMap.keys()] }))
+         .then(res => {
+           const chosen = Object.entries(res?.data || {}).filter(([, name]) => name)
+           if (chosen.length) displayNames.value = new Map([...displayNames.value, ...chosen])
+         })
+         .catch(() => {})
 
        // ── Activity: tastings (dram_logs) + ratings / wishlist adds (activity_feed)
        // Only the last month is fetched so old logs don't crowd out recent ones

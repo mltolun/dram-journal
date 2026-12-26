@@ -80,7 +80,7 @@
                 <span v-else>{{ item.title }}</span>
               </div>
               <div v-if="item.body" class="feed-editorial-desc">{{ item.body }}</div>
-              <div v-if="matchLabel(item)" class="feed-match-chip">{{ t.feedMatch }} · {{ matchLabel(item) }}</div>
+              <component :is="matchBottle(item) ? 'button' : 'div'" v-if="matchLabel(item)" :type="matchBottle(item) ? 'button' : undefined" class="feed-match-chip" :class="{ 'feed-open': matchBottle(item) }" @click="matchBottle(item) && openOwn(matchBottle(item))">{{ t.feedMatch }} · {{ matchLabel(item) }}</component>
               <div v-if="item.type === 'event' && (item.event_date || item.location)" class="feed-editorial-event-info">
                 <span v-if="item.event_date">{{ formatDate(item.event_date) }}</span>
                 <span v-if="item.event_date && item.location"> · </span>
@@ -112,7 +112,8 @@
               </div>
               <div class="feed-card-verb">{{ verbFor(item.type) }}</div>
               <!-- Whisky name + distillery -->
-              <div class="feed-card-whisky-name">{{ item.whisky_name }}</div>
+              <button v-if="ownCopy(item)" type="button" class="feed-card-whisky-name feed-open" @click="openOwn(ownCopy(item))">{{ item.whisky_name }}</button>
+              <div v-else class="feed-card-whisky-name">{{ item.whisky_name }}</div>
               <div v-if="item.whisky_distillery" class="feed-card-whisky-sub">{{ item.whisky_distillery }}</div>
               <!-- Quote: notes or palate -->
               <div v-if="item.notes || item.palate || item.nose" class="feed-card-quote">
@@ -130,6 +131,7 @@
 
         </template>
       </div>
+      <FollowSuggestions />
       <div class="feed-footer">
         <button class="feed-refresh-btn" @click="loadFeed">{{ t.feedRefresh }}</button>
       </div>
@@ -149,6 +151,7 @@ import { useWhiskies } from '../composables/useWhiskies.js'
 import { useToast } from '../composables/useToast.js'
 import { subsOpen } from '../composables/usePanels.js'
 import { track } from '../lib/analytics.js'
+import FollowSuggestions from './FollowSuggestions.vue'
 import { ATTRS, DEFAULTS } from '../lib/constants.js'
 
 const { feedItems, feedLoading, feedError, feedPartialError, displayNames, loadFeed } = useFeed()
@@ -182,6 +185,18 @@ function matchLabel(item) {
   }
   return item.catalogue_distillery || ''
 }
+function ownCopy(item) {
+  const key = saveKey(item)
+  return whiskies.value.find(w => w.list !== 'trash' && saveKey({ whisky_name: w.name, whisky_distillery: w.distillery }) === key)
+}
+function matchBottle(item) {
+  const label = matchLabel(item).toLowerCase()
+  return label && whiskies.value.find(w => w.list !== 'trash' && (w.distillery || '').trim().toLowerCase() === label)
+}
+function openOwn(w) {
+  track('feed_item_opened', {})
+  window.dispatchEvent(new CustomEvent('dj:open-whisky', { detail: { id: w.id } }))
+}
 function openSubs() { subsOpen.value = true }
 function saveKey(item) { return `${(item.whisky_name || '').toLowerCase().trim()}|${(item.whisky_distillery || '').toLowerCase().trim()}` }
 async function saveToWishlist(item) {
@@ -191,7 +206,7 @@ async function saveToWishlist(item) {
     await insertWhisky({
       id: Date.now(),
       name: item.whisky_name || '', distillery: item.whisky_distillery || '',
-      origin: item.origin || '', type: item.whisky_type || item.type || 'other',
+      origin: item.origin || '', type: item.whisky_type || 'other',
       age: item.age || '', price: item.price || '',
       nose: item.nose || '', palate: item.palate || '', notes: item.notes || '',
       rating: item.rating || 0, photo_url: item.photo_url || null, catalogue_id: item.catalogue_id || null,
@@ -282,6 +297,8 @@ onMounted(loadFeed)
 .feed-lane-btn { padding: 6px 12px; border-radius: 999px; border: 0.5px solid var(--border); background: none; color: var(--text-secondary); font: inherit; font-size: 0.78rem; cursor: pointer; }
 .feed-lane-btn.active { background: rgba(200,130,42,0.14); border-color: var(--amber); color: var(--amber-light); }
 .feed-match-chip { display: inline-block; margin-top: 8px; font-size: 0.72rem; font-weight: 600; color: var(--amber-light); border: 0.5px solid var(--border-hi); border-radius: 999px; padding: 2px 10px; }
+.feed-open { background: none; border: none; padding: 0; text-align: left; cursor: pointer; text-decoration: underline; }
+.feed-match-chip.feed-open { min-height: 28px; border: 0.5px solid var(--border-hi); padding: 2px 10px; text-decoration: none; }
 .feed-save-btn { margin-top: 10px; align-self: flex-start; padding: 7px 14px; border-radius: 999px; border: 0.5px solid var(--amber); background: rgba(200,130,42,0.12); color: var(--amber-light); font: inherit; font-size: 0.75rem; font-weight: 600; cursor: pointer; }
 .feed-save-btn:disabled { opacity: 0.55; cursor: default; }
 .feed-panel {
