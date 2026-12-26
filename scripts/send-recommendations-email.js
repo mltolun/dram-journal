@@ -45,8 +45,9 @@ const STRINGS = {
     twinsTag: "✦ Taste twins this week",
     twinsHeadline: "Published palates you’ll click with",
     twinsBody: "Drinkers whose bottles line up with yours — preview their palate before you follow.",
+    twinsOppositeSub: "Disagreement can be delicious — these palates will push your recommendations somewhere new.",
     twinsCta: "Meet your Taste Twins →",
-    twinKind: { twin: 'Taste Twin', kindred: 'Kindred palate', explorer: 'Worth exploring' },
+    twinKind: { twin: 'Taste Twin', kindred: 'Kindred palate', explorer: 'Worth exploring', opposite: 'Opposite palate' },
     twinLoved: (names) => `You both loved ${names}`,
     twinAgree: (n) => `You agree on ${n} shared bottles`,
     twinWishlist: (n) => `${n === 1 ? '1 bottle' : `${n} bottles`} on both wishlists`,
@@ -94,8 +95,9 @@ const STRINGS = {
     twinsTag: "✦ Gemelos de paladar esta semana",
     twinsHeadline: "Paladares publicados con los que congeniarás",
     twinsBody: "Bebedores cuyas botellas coinciden con las tuyas — explora su paladar antes de seguirles.",
+    twinsOppositeSub: "El desacuerdo puede ser delicioso — estos paladares empujarán tus recomendaciones a lugares nuevos.",
     twinsCta: "Conoce a tus gemelos de paladar →",
-    twinKind: { twin: 'Gemelo de paladar', kindred: 'Paladar afín', explorer: 'Por descubrir' },
+    twinKind: { twin: 'Gemelo de paladar', kindred: 'Paladar afín', explorer: 'Por descubrir', opposite: 'Paladar opuesto' },
     twinLoved: (names) => `A ambos os encantó ${names}`,
     twinAgree: (n) => `Coincidís en ${n} botellas compartidas`,
     twinWishlist: (n) => `${n === 1 ? '1 botella' : `${n} botellas`} en ambas listas de deseos`,
@@ -438,6 +440,7 @@ function twinReason(match) {
 
 function twinsSectionHtml(tasteMatches) {
   if (!tasteMatches?.length) return ''
+  const hasOpposite = tasteMatches.some((m) => m.kind === 'opposite')
   const rows = tasteMatches.slice(0, 3).map(m => {
     const reason = twinReason(m)
     const wish = m.shared_wishlist_count > 0 ? ` · ${_s.twinWishlist(m.shared_wishlist_count)}` : ''
@@ -464,6 +467,7 @@ function twinsSectionHtml(tasteMatches) {
                           text-transform:uppercase;color:${AMBER};margin-bottom:8px;">${_s.twinsTag}</div>
               <div style="font-family:'Inter',Arial,sans-serif;font-size:17px;font-weight:400;color:${CREAM};line-height:1.3;margin-bottom:6px;">${_s.twinsHeadline}</div>
               <div style="font-family:'Inter',Arial,sans-serif;font-size:12px;color:${PEAT_LIGHT};line-height:1.6;">${_s.twinsBody}</div>
+              ${hasOpposite ? `<div style="font-family:'Inter',Arial,sans-serif;font-size:12px;color:${PEAT_LIGHT};line-height:1.6;margin-top:6px;">${escapeHtml(_s.twinsOppositeSub)}</div>` : ''}
             </td>
           </tr>
           <tr>
@@ -482,12 +486,13 @@ function twinsSectionHtml(tasteMatches) {
 
 function twinsSectionText(tasteMatches) {
   if (!tasteMatches?.length) return ''
+  const hasOpposite = tasteMatches.some((m) => m.kind === 'opposite')
   const lines = tasteMatches.slice(0, 3).map(m => {
     const reason = twinReason(m)
     const wish = m.shared_wishlist_count > 0 ? ` · ${_s.twinWishlist(m.shared_wishlist_count)}` : ''
     return `  • ${m.display_name || 'A fellow drinker'} (${_s.twinKind[m.kind] || _s.twinKind.explorer})${reason ? ` — ${reason}` : ''}${wish}`
   }).join('\n')
-  return `\n\n${_s.txtTwinsHdr}\n-----------------\n${_s.txtTwinsIntro}\n${lines}\n${_s.txtTwinsCta}: ${withCampaign(appLink('friends'), 'weekly')}`
+  return `\n\n${_s.txtTwinsHdr}\n-----------------\n${_s.txtTwinsIntro}${hasOpposite ? `\n${_s.twinsOppositeSub}` : ''}\n${lines}\n${_s.txtTwinsCta}: ${withCampaign(appLink('friends'), 'weekly')}`
 }
 
 // Private but eligible users: promote the opt-in instead of showing matches.

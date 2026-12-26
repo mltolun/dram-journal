@@ -43,7 +43,7 @@
           <button class="wcard-btn" @click="addToWishlist(rec)" :disabled="addedIds.has(recKey(rec)) || addingIds.has(recKey(rec))" :aria-busy="addingIds.has(recKey(rec))">
             <CheckIcon v-if="addedIds.has(recKey(rec))" :size="11" aria-hidden="true" /><HeartIcon v-else :size="11" aria-hidden="true" /> {{ addedIds.has(recKey(rec)) ? t.added : (addingIds.has(recKey(rec)) ? t.adding : t.addToWishlistBtn) }}
           </button>
-          <button class="wcard-btn" @click="dismissRec(rec)">{{ t.dismissRecommendation }}</button>
+          <button class="wcard-btn" @click="dismissRec(rec)" title="Dismissed bottles are not recommended again">{{ t.dismissRecommendation }}</button>
         </div>
 
       </div>

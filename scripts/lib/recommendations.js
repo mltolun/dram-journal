@@ -71,7 +71,7 @@ function attrDistance(c, vector) {
 
 export function candidateScore(c, taste) {
   const d = attrDistance(c, taste.vector)
-  if (d == null) return null
+  if (d == null) return -100 // no flavour signal: lowest-priority fallback pick
   let score = -d
   score += 0.35 * (taste.typeAffinity[c.type] || 0)
   if (c.distillery && !taste.distilleries.has(norm(c.distillery))) score += 0.08 // novelty
@@ -155,7 +155,6 @@ export function selectRecommendations({ catalogue = [], journal = [], wishlist =
 
   const scored = available
     .map((c) => ({ c, score: candidateScore(c, taste) }))
-    .filter((x) => x.score != null)
     .sort((a, b) => b.score - a.score)
 
   const picks = []
@@ -186,6 +185,7 @@ export function selectRecommendations({ catalogue = [], journal = [], wishlist =
 
   return picks.map((c) => {
     const neighbours = [...journal]
+      .filter((w) => REC_ATTRS.some((a) => (w[a] ?? 0) > 0))
       .map((w) => ({ w, d: attrDistance(c, Object.fromEntries(REC_ATTRS.map((a) => [a, w[a] ?? 0]))) }))
       .filter((x) => x.d != null)
       .sort((a, b) => a.d - b.d)

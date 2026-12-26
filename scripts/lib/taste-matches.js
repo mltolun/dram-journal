@@ -150,7 +150,7 @@ export function computeTasteMatches({ user, users = [], byUser = {}, excludeIds 
   return users
     .filter(u => u.id !== user.id && !excluded.has(u.id) && discoveryMode(u.user_metadata) !== 'private')
     .map(u => matchOne(user, u, byUser))
-    .filter(m => m._enough && m.kind !== 'opposite')
+    .filter(m => m._enough)
     .sort((a, b) => b.score - a.score || b.common_rated_count - a.common_rated_count)
     .slice(0, Math.max(1, limit))
     .map(({ _enough, ...m }) => m)
